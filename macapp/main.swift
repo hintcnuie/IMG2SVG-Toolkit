@@ -99,7 +99,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         buildMenu()
         buildStatusItem()
         logLine("statusItem built: \(statusItem != nil), button=\(statusItem?.button != nil)")
+        // 先把窗口亮出来：一是让用户看到「正在启动」，二是系统若弹「访问文稿文件夹」授权框，得有前台窗口才看得见
+        buildWindow()
+        showSplash()
+        showWindow()
         boot()
+    }
+
+    /// 启动中的占位页（后端还没起来，不能直接 load 网页）
+    private func showSplash() {
+        let splash = """
+        <!doctype html><meta charset="utf-8">
+        <style>
+          html,body{height:100%;margin:0}
+          body{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;
+               background:#0f131b;color:#c7d2e5;font:14px -apple-system,"PingFang SC",sans-serif}
+          .bar{width:220px;height:3px;border-radius:2px;background:#222b3a;overflow:hidden}
+          .bar i{display:block;width:40%;height:100%;background:linear-gradient(90deg,#5b9cff,#8f6bff);
+                 animation:go 1.1s ease-in-out infinite}
+          @keyframes go{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+          .t{font-size:12px;color:#7d879b}
+        </style>
+        <div>正在启动本地推理服务…</div>
+        <div class="bar"><i></i></div>
+        <div class="t">首次加载模型约 10~15 秒，之后都很快</div>
+        """
+        webView?.loadHTMLString(splash, baseURL: nil)
     }
 
     /// 另一个实例启动时发来的「把窗口亮出来」
@@ -267,8 +292,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = ["-lc", "exec \"\(script)\""]
+        // 直接跑脚本：不要用 -lc 走登录 shell（会 source 用户 profile，一旦里面有慢命令就卡死在这里）
+        p.arguments = [script]
         p.currentDirectoryURL = URL(fileURLWithPath: root)
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+        p.environment = env
         if let h = handle { p.standardOutput = h; p.standardError = h }
         p.terminationHandler = { proc in
             DispatchQueue.main.async { [weak self] in
@@ -303,6 +332,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 } else if self.ticks > 120 {            // 约 3 分钟还没起来就放弃
                     timer.invalidate()
                     self.setStatus("后端：启动超时（见 logs/tray.log）")
+                    self.callJS("""
+                    document.body.insertAdjacentHTML('beforeend',
+                      `<div style="margin-top:18px;max-width:520px;text-align:center;font-size:12px;line-height:1.7;color:#ffb454">
+                         启动超时。常见原因：<br>
+                         ① 系统未允许访问「文稿」文件夹 —— 到 系统设置 → 隐私与安全性 → 完全磁盘访问权限 里加上 IMG2SVG.app；<br>
+                         ② 引擎/模型未安装 —— 在项目目录执行 bash scripts/setup.sh；<br>
+                         ③ 端口被占 —— lsof -iTCP:8000 -iTCP:8080
+                       </div>`);
+                    """)
                 }
             }
         }

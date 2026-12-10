@@ -33,5 +33,11 @@
     </dict>
     <key>NSHumanReadableCopyright</key>
     <string>MIT · 内置 baidu/Unlimited-SVG (MIT) 推理</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>IMG2SVG 需要读取项目目录里的模型与推理引擎，并把生成的日志写在同目录下。</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>IMG2SVG 需要读取项目目录里的模型与推理引擎。</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>IMG2SVG 默认把导出的 SVG 保存到「下载」文件夹。</string>
 </dict>
 </plist>

@@ -204,6 +204,13 @@ DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提�
 
 单例是怎么保证的：进程启动时先对 `~/Library/Application Support/IMG2SVG/instance.lock` 做 `flock(LOCK_EX|LOCK_NB)` 独占；拿不到就说明已经有实例（哪怕是从另一个路径、另一份拷贝启动的），于是用 `DistributedNotificationCenter` 通知老实例弹窗、再 `activate` 把它切到前台，然后自己 `exit(0)`。flock 随进程消亡自动释放，崩溃也不会留下死锁。后端层面还有第二道保险：只要 `/api/health` 返回 200 就不再拉 `run.sh`。
 
+**关于「文稿」文件夹权限**（macOS 的 TCC）：项目在 `~/Documents` 下，属于受保护目录。首次双击应用时系统会问「IMG2SVG 想访问『文稿』文件夹」，点允许即可；因为应用是本地 ad-hoc 签名，**每次重新 `build_app.sh` 签名都会变，可能再问一次**。如果当前那次没弹窗、窗口一直停在「正在启动本地推理服务…」，两个办法任选：
+
+1. 系统设置 → 隐私与安全性 → 完全磁盘访问权限 → 加上 `IMG2SVG.app`（最省事，之后免打扰）；
+2. 终端里 `cd ~/Documents/dev/IMG2SVG-Toolkit && ./run.sh` 起后端，再双击应用——它会发现后端已在跑并直接复用，不重复加载模型。
+
+应用启动时会先弹窗口再拉后端（而不是等后端就绪才出窗口），就是为了让这类授权框有前台窗口可依附；超时也会在窗口里直接提示原因。
+
 实现要点：`LSUIElement=true` 所以不占 Dock；图标用 SF Symbol `photo.on.rectangle.angled`；`applicationShouldTerminateAfterLastWindowClosed` 返回 `false`，所以关窗不退出；退出路径统一收敛到 `quitAction()`。项目路径在打包时写入 `Contents/Resources/home.txt`，找不到时回落到 `~/Documents/dev/IMG2SVG-Toolkit`。
 
 排查问题看两个日志：`logs/app.log`（外壳自身：健康检查、窗口、退出）、`logs/tray.log`（后端启动过程）。开发者自检可用 `IMG2SVG_AUTOTEST=1 ./macapp/IMG2SVG.app/Contents/MacOS/IMG2SVG`，会打印窗口显示/关闭与退出清理的过程后自动退出。
