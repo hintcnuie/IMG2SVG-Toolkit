@@ -16,3 +16,6 @@ macapp/IMG2SVG.app/
 # 本地软链（指向别处的模型目录与引擎源码），不入库
 /models
 /llama.cpp
+
+macapp/dist/
+*.dmg

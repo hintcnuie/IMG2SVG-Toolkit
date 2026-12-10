@@ -1,11 +1,13 @@
 // IMG2SVG Toolkit — macOS 菜单栏外壳
-// 双击启动 → 后台拉起 llama-server + 网页 → 点托盘图标弹出原生窗口（内嵌 WKWebView）
-// 关窗 = 只隐藏；右键托盘 → 退出（卸载模型）
+// 双击启动 → 已有实例就唤醒它，没有才冷启动（拉起 llama-server + 网页）
+// 点托盘图标弹出原生窗口（内嵌 WKWebView）；关窗 = 只隐藏；右键托盘 → 退出（卸载模型）
 import AppKit
 import WebKit
 
 let webPort = 8000
 let pageURL = URL(string: "http://127.0.0.1:\(webPort)/")!
+let activateNote = Notification.Name("com.hintcnuie.img2svg.activate")   // 单例：唤醒已有实例
+let bundleID = "com.hintcnuie.img2svg"
 
 /// 简单文件日志（双击启动时 stdout 不可见，排查问题看 logs/app.log）
 func logLine(_ s: String) {
@@ -22,15 +24,54 @@ func logLine(_ s: String) {
     }
 }
 
-/// 项目根目录：优先读 Bundle 里的 home.txt（构建时写入），否则按 bundle 位置推断
+/// 项目根目录：home.txt（打包时写入）→ bundle 上溯 → 常见安装位置
 func projectRoot() -> String {
+    var candidates: [String] = []
     if let p = Bundle.main.path(forResource: "home", ofType: "txt"),
        let s = try? String(contentsOfFile: p, encoding: .utf8) {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !t.isEmpty { return t }
+        if !t.isEmpty { candidates.append(t) }
     }
-    let macapp = (Bundle.main.bundlePath as NSString).deletingLastPathComponent
-    return (macapp as NSString).deletingLastPathComponent
+    candidates.append(((Bundle.main.bundlePath as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent)
+    candidates.append(NSHomeDirectory() + "/Documents/dev/IMG2SVG-Toolkit")
+    candidates.append(NSHomeDirectory() + "/IMG2SVG-Toolkit")
+    for c in candidates where FileManager.default.fileExists(atPath: c + "/run.sh") {
+        return c
+    }
+    return candidates[0]
+}
+
+/// 单例锁：flock 独占，进程退出（含崩溃）自动释放，不会留下死锁
+private var lockFD: Int32 = -1
+
+func acquireSingletonLock() -> Bool {
+    let dir = NSHomeDirectory() + "/Library/Application Support/IMG2SVG"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let path = dir + "/instance.lock"
+    lockFD = open(path, O_CREAT | O_RDWR, 0o644)
+    if lockFD < 0 { return true }                     // 打不开锁文件时不要挡住启动
+    if flock(lockFD, LOCK_EX | LOCK_NB) == 0 {
+        ftruncate(lockFD, 0)
+        let s = "\(getpid())\n"
+        _ = s.withCString { write(lockFD, $0, strlen($0)) }
+        return true
+    }
+    return false                                      // 已持有 → 本进程是第二个实例
+}
+
+/// 唤醒已在运行的实例：先发通知让它弹窗，再让系统把它切到前台
+func activateRunningInstance() {
+    DistributedNotificationCenter.default().postNotificationName(
+        activateNote, object: nil, userInfo: nil, deliverImmediately: true)
+    let me = ProcessInfo.processInfo.processIdentifier
+    if let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        .first(where: { $0.processIdentifier != me }) {
+        other.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        logLine("已有实例 pid=\(other.processIdentifier)，已请求它弹窗，本进程退出")
+    } else {
+        logLine("已有实例持有锁但未找到进程，本进程退出")
+    }
+    usleep(200_000)                                   // 给通知一点送达时间
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -43,16 +84,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let root = projectRoot()
     private var pollTimer: Timer?
     private var ticks = 0
+    private var didStartBackend = false              // 后端是本进程拉起的才由本进程负责关掉
+    private var quitItem: NSMenuItem!
 
     // MARK: - 生命周期
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)          // 不占 Dock
-        logLine("launch  root=\(root)  bundle=\(Bundle.main.bundlePath)")
+        logLine("launch  pid=\(ProcessInfo.processInfo.processIdentifier)  root=\(root)  bundle=\(Bundle.main.bundlePath)")
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(onActivateNote), name: activateNote, object: nil)
         buildMenu()
         buildStatusItem()
         logLine("statusItem built: \(statusItem != nil), button=\(statusItem?.button != nil)")
         boot()
+    }
+
+    /// 另一个实例启动时发来的「把窗口亮出来」
+    @objc private func onActivateNote(_ note: Notification) {
+        logLine("收到唤醒通知 → 显示窗口")
+        showWindow()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -105,7 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出（卸载模型）", action: #selector(quitAction), keyEquivalent: "q").target = self
+        quitItem = menu.addItem(withTitle: "退出（卸载模型）", action: #selector(quitAction), keyEquivalent: "q")
+        quitItem.target = self
     }
 
     // MARK: - 窗口
@@ -168,9 +220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         checkHealth { [weak self] alive in
             guard let self else { return }
             if alive {
-                self.setStatus("后端：运行中")
+                // 复用已经在跑的后端（例如终端里 ./run.sh 起的，或上一轮没被关掉的）
+                logLine("检测到已有后端在跑 → 复用，不重复加载模型")
+                self.setStatus("后端：复用已有实例")
+                self.quitItem.title = "退出（保留已在运行的后端）"
                 self.loadPage()
                 self.showWindow()
+                self.maybeAutotest()
             } else {
                 self.startBackend()
             }
@@ -218,6 +274,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         do {
             try p.run()
             server = p
+            didStartBackend = true
+            quitItem.title = "退出（卸载模型）"
         } catch {
             alert("启动后端失败：\(error.localizedDescription)")
             setStatus("后端：启动失败")
@@ -274,6 +332,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func stopBackend() {
         pollTimer?.invalidate()
+        guard didStartBackend else {
+            logLine("后端不是本进程拉起的 → 退出时保留它（模型继续驻留）")
+            return
+        }
         // 先礼后兵：SIGTERM 给 run.sh，它的 trap 会顺带杀掉两个子进程
         if let p = server, p.isRunning {
             p.terminate()
@@ -302,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func quitAction() {
-        setStatus("正在退出，卸载模型…")
+        setStatus(didStartBackend ? "正在退出，卸载模型…" : "正在退出（后端保留）…")
         stopBackend()
         NSApp.terminate(nil)
     }
@@ -323,7 +385,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
+// MARK: - 入口：单例判定再做别的
 let app = NSApplication.shared
+if !acquireSingletonLock() {
+    activateRunningInstance()
+    exit(0)                                  // 第二个实例立刻退场，不加载模型、不起服务
+}
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()

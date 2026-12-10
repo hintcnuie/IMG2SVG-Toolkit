@@ -62,9 +62,10 @@ IMG2SVG-Toolkit/
 ├── patches/
 │   └── llama.cpp-unlimited-svg.patch
 ├── macapp/                     # macOS 菜单栏外壳（Swift + WKWebView，无第三方依赖）
-│   ├── main.swift              # 托盘图标、原生窗口、启停后端
+│   ├── main.swift              # 单例判定、托盘图标、原生窗口、启停后端
 │   ├── Info.plist              # LSUIElement=true（不占 Dock）
-│   └── build_app.sh            # 打包成可双击的 IMG2SVG.app
+│   ├── build_app.sh            # 打包成可双击的 IMG2SVG.app
+│   └── make_dmg.sh             # 打包成可分发的 DMG（内含「应用程序」快捷方式）
 ├── samples/                    # 测试图
 ├── docs/                       # 截图
 └── models/                     # ← 运行时生成，不入库（.gitignore）
@@ -177,7 +178,12 @@ bash macapp/build_app.sh
 
 # 3. 双击启动
 open macapp/IMG2SVG.app
+
+# 4.（可选）打成 DMG 分发 / 安装
+bash macapp/make_dmg.sh       # 产物：macapp/dist/IMG2SVG-Toolkit-1.0-arm64.dmg
 ```
+
+DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提示「无法验证开发者」时右键 → 打开。应用本身只是外壳，真正的推理依赖项目目录里的 llama.cpp 与模型，所以**项目目录要保留在原位**（打包时把路径写进了 `Contents/Resources/home.txt`）。
 
 打包产物是 `macapp/IMG2SVG.app`（约 140 KB，ad-hoc 签名，仅本机可用，不入库）。
 
@@ -185,13 +191,17 @@ open macapp/IMG2SVG.app
 
 | 操作 | 结果 |
 |---|---|
-| 双击 `IMG2SVG.app` | 先探 `127.0.0.1:8000`；没在跑就在后台执行 `run.sh`（输出写 `logs/tray.log`），就绪后自动弹窗 |
+| 双击 `IMG2SVG.app`（第一次） | 拿不到单例锁 → 冷启动：探 `127.0.0.1:8000`，没在跑就后台执行 `run.sh`（输出写 `logs/tray.log`），就绪后自动弹窗 |
+| 再次双击（不管是从 DMG、`/Applications` 还是仓库里） | 已有实例持锁 → 新进程只发一条唤醒通知就退出，已有实例把窗口亮到最前，**不会重复加载模型** |
+| 后端已经在跑（比如终端里 `./run.sh` 起的） | 直接复用，菜单项变成「退出（保留已在运行的后端）」，退出时不动它 |
 | 左键点菜单栏图标 | 显示 / 隐藏窗口（窗口里就是同一个网页，WKWebView 加载 `http://127.0.0.1:8000/`） |
 | 点窗口左上角红点 / `⌘W` | **只隐藏**，进程和后端继续跑，模型仍在显存里 |
-| 右键（或 ⌃+左键）图标 → 「退出（卸载模型）」 | 先 SIGTERM `run.sh`，再按 `logs/llama.pid`、`logs/web.pid` 兜底清理，最后 `pkill` 精确路径，端口和显存都释放 |
+| 右键（或 ⌃+左键）图标 → 「退出（卸载模型）」 | 仅当后端是本应用拉起的才清理：先 SIGTERM `run.sh`，再按 `logs/llama.pid`、`logs/web.pid` 兜底，端口和显存都释放 |
 | 菜单里「在浏览器中打开」 | 用默认浏览器打开同一个页面（想多开窗口调试时用） |
 
-实现要点：`LSUIElement=true` 所以不占 Dock；图标用 SF Symbol `photo.on.rectangle.angled`；`applicationShouldTerminateAfterLastWindowClosed` 返回 `false`，所以关窗不退出；退出路径统一收敛到 `quitAction()`。项目路径在打包时写入 `Contents/Resources/home.txt`，因此 `.app` 可以放在 `macapp/` 里，也可以整体拷到 `/Applications`（此时请把项目目录一起带上，或改 `home.txt`）。
+单例是怎么保证的：进程启动时先对 `~/Library/Application Support/IMG2SVG/instance.lock` 做 `flock(LOCK_EX|LOCK_NB)` 独占；拿不到就说明已经有实例（哪怕是从另一个路径、另一份拷贝启动的），于是用 `DistributedNotificationCenter` 通知老实例弹窗、再 `activate` 把它切到前台，然后自己 `exit(0)`。flock 随进程消亡自动释放，崩溃也不会留下死锁。后端层面还有第二道保险：只要 `/api/health` 返回 200 就不再拉 `run.sh`。
+
+实现要点：`LSUIElement=true` 所以不占 Dock；图标用 SF Symbol `photo.on.rectangle.angled`；`applicationShouldTerminateAfterLastWindowClosed` 返回 `false`，所以关窗不退出；退出路径统一收敛到 `quitAction()`。项目路径在打包时写入 `Contents/Resources/home.txt`，找不到时回落到 `~/Documents/dev/IMG2SVG-Toolkit`。
 
 排查问题看两个日志：`logs/app.log`（外壳自身：健康检查、窗口、退出）、`logs/tray.log`（后端启动过程）。开发者自检可用 `IMG2SVG_AUTOTEST=1 ./macapp/IMG2SVG.app/Contents/MacOS/IMG2SVG`，会打印窗口显示/关闭与退出清理的过程后自动退出。
 
