@@ -178,6 +178,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let cfg = WKWebViewConfiguration()
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        let ucc = WKUserContentController()
+        ucc.add(SaveSVGBridge(target: self), name: "saveSVG")   // 页面点「下载 SVG」→ 原生保存面板
+        cfg.userContentController = ucc
         let web = WKWebView(frame: rect, configuration: cfg)
         web.autoresizingMask = [.width, .height]
         web.setValue(false, forKey: "drawsBackground")
@@ -310,9 +313,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var autotestDone = false
 
     private func maybeAutotest() {
-        guard !autotestDone,
-              ProcessInfo.processInfo.environment["IMG2SVG_AUTOTEST"] == "1" else { return }
+        guard !autotestDone, let mode = ProcessInfo.processInfo.environment["IMG2SVG_AUTOTEST"] else { return }
         autotestDone = true
+
+        if mode == "save" {                              // 只验「下载 SVG」这条链：页面 → 桥 → 落盘
+            logLine("autotest(save): 3 秒后从页面调用 saveSvg()")
+            let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>"
+                    + "<rect width='10' height='10' fill='red'/></svg>"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                self.webView?.evaluateJavaScript("saveSvg(\"\(svg)\")") { result, err in
+                    logLine("autotest(save): js -> \(result ?? "nil") err=\(err?.localizedDescription ?? "none")")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.quitAction() }
+            }
+            return
+        }
+
         logLine("autotest: 窗口已显示，2 秒后模拟关闭")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
@@ -326,6 +342,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.quitAction()
             }
         }
+    }
+
+    // MARK: - 保存 SVG（页面通过 messageHandlers.saveSVG 调过来）
+
+    func saveSVG(named name: String, content: String) {
+        // 自动化/自检用：指定目录时跳过面板直接落盘
+        if let dir = ProcessInfo.processInfo.environment["IMG2SVG_SAVE_DIR"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(name)
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            do {
+                try content.write(to: url, atomically: true, encoding: .utf8)
+                logLine("保存 SVG（无面板）-> \(url.path)（\(content.count) 字符）")
+                callJS("window.__svgSaved && window.__svgSaved('\(escape(url.path))')")
+            } catch {
+                logLine("保存 SVG 失败：\(error.localizedDescription)")
+            }
+            return
+        }
+
+        let panel = NSSavePanel()
+        panel.title = "保存 SVG"
+        panel.prompt = "保存"
+        panel.nameFieldStringValue = name
+        panel.allowedContentTypes = [.svg]
+        panel.canCreateDirectories = true
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] resp in
+            guard let self else { return }
+            if resp == .OK, let url = panel.url {
+                do {
+                    try content.write(to: url, atomically: true, encoding: .utf8)
+                    logLine("保存 SVG -> \(url.path)（\(content.count) 字符）")
+                    self.callJS("window.__svgSaved && window.__svgSaved('\(self.escape(url.path))')")
+                } catch {
+                    logLine("保存 SVG 失败：\(error.localizedDescription)")
+                    self.alert("保存失败：\(error.localizedDescription)")
+                }
+            } else {
+                logLine("保存 SVG：取消")
+                self.callJS("window.__svgCanceled && window.__svgCanceled()")
+            }
+            self.showWindow()
+        }
+    }
+
+    private func callJS(_ js: String) {
+        webView?.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private func escape(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+         .replacingOccurrences(of: "'", with: "\\'")
     }
 
     private func loadPage() {
@@ -385,6 +455,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         a.alertStyle = .warning
         a.addButton(withTitle: "好")
         a.runModal()
+    }
+}
+
+// MARK: - 保存 SVG：WKWebView 不处理 blob + a[download]，改走原生面板
+final class SaveSVGBridge: NSObject, WKScriptMessageHandler {
+    weak var target: AppDelegate?
+    init(target: AppDelegate) { self.target = target }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let data = body["data"] as? String else { return }
+        let name = (body["name"] as? String) ?? "unlimited-svg.svg"
+        target?.saveSVG(named: name, content: data)
     }
 }
 

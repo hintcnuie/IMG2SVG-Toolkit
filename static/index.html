@@ -140,6 +140,16 @@
   .spin{width:12px;height:12px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;display:none}
   .spin.on{display:inline-block}
   @keyframes sp{to{transform:rotate(360deg)}}
+  /* 轻提示 */
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);z-index:99;
+    max-width:70vw;padding:9px 16px;border-radius:999px;font-size:12.5px;
+    background:rgba(20,24,33,.92);border:1px solid var(--line);color:var(--txt);
+    box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(8px);
+    opacity:0;pointer-events:none;transition:.22s opacity,.22s transform;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  :root[data-theme="light"] #toast{background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(20,30,50,.16)}
   @media (max-width:860px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
 </style>
 </head>
@@ -489,16 +499,47 @@ window.addEventListener("mouseup", () => {
 });
 
 /* 下载 */
+function toast(msg) {
+  let t = document.getElementById("toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "toast";
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+async function saveSvg(svg) {
+  const name = "unlimited-svg-" + Date.now() + ".svg";
+  // 桌面外壳（WKWebView）里改用原生保存面板：blob + a[download] 在 WKWebView 里会被静默忽略
+  const bridge = window.webkit?.messageHandlers?.saveSVG;
+  if (bridge) { bridge.postMessage({ name, data: svg }); return; }
+  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // 立刻 revoke 会把还在进行的下载掐断，留 10 秒
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast("已开始下载 " + name);
+}
+
 $("dl").addEventListener("click", () => {
   const svg = repairSvg(raw);
-  if (!svg) return;
-  const blob = new Blob([svg], { type: "image/svg+xml" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "unlimited-svg-" + Date.now() + ".svg";
-  a.click();
-  URL.revokeObjectURL(a.href);
+  if (!svg) { toast("还没有完整的 SVG"); return; }
+  saveSvg(svg);
 });
+
+// 外壳保存完成后回调（NSSavePanel 取消/成功）
+window.__svgSaved = (p) => toast("已保存：" + p);
+window.__svgCanceled = () => toast("已取消保存");
 </script>
 </body>
 </html>
