@@ -1,0 +1,196 @@
+# IMG2SVG Toolkit
+
+把百度的 [Unlimited-SVG](https://github.com/baidu/Unlimited-SVG)（图片 → 可编辑矢量图）封装成一个**能直接在浏览器里用、边生成边画**的本地工具：
+左边丢一张图，右边实时看着 SVG 一笔一笔被画出来，代码同步往下滚。
+
+不依赖云端 API，模型跑在自己机器上（GGUF + llama.cpp，Apple Silicon 走 Metal）。
+
+![绘制中：上方实时预览，下方同步 SVG 源码](docs/split-02-drawing.png)
+
+## 它解决什么问题
+
+Unlimited-SVG 本身只给了两个 Python 推理脚本（`infer_hf.py` / `infer_vllm.py`），写死了 CUDA，
+而且必须等整段 SVG 生成完才能看到结果。这个项目补上三件事：
+
+1. **能在 Mac / 纯 CPU 上跑**：换成 GGUF 量化权重 + 打了补丁的 llama.cpp，Metal 或 CPU 都行；
+2. **实时可视化**：模型是流式吐 token 的，前端把"半截 SVG"补全后逐帧重绘，看起来就像人在画；
+3. **一个能用的界面**：选图 / 拖入 / ⌘V 粘贴，调温度与最大 token，预览 + 源码双栏，一键下载 SVG。
+
+## 特性
+
+- 图片 → 分层、可编辑的 SVG（`<g>` / `<path>` / 渐变 / clipPath，可在 Illustrator、Figma、Inkscape 里改）
+- **流式实时绘制**：视觉编码完成后约 15 秒开始出图，之后 100+ token/s 持续作画
+- 预览与源码上下分栏，可拖拽改比例，源码自动滚到底
+- 纯本地推理，不上传图片；支持局域网访问（`HOST=0.0.0.0`）
+- Apple Silicon 默认 Metal 全卸载（`-ngl 99`），Intel Mac 自动退到 CPU
+
+## 工作原理
+
+```
+浏览器 ──POST /api/generate（图片 + 温度 + max_tokens）
+   │
+   ├─ FastAPI（app.py）
+   │    · EXIF 校正 → 透明压白 → 等比缩放 → 灰底补成 2048×2048
+   │    · 转成 data URI，带提示词 " SVG:" 发给 llama-server（stream=true）
+   │    · 把每个增量 token 包成 SSE 事件转发回浏览器
+   │
+   ├─ llama-server（patched llama.cpp，:8080）
+   │    · mmproj 视觉塔把 2048² 图压成 1024 个视觉 token
+   │    · 3.3B MoE 解码器（每 token 激活约 0.5B）流式输出 SVG
+   │
+   └─ 前端（static/index.html）
+        · 累积文本里 <svg … 到光标处：截到最后一个 ">"，用标签栈补齐未闭合节点
+        · 120ms 一帧重绘到画布 → "边画边显示"
+        · 同一份文本同步写进下方源码窗格
+```
+
+> 为什么必须自定义 llama.cpp：官方模型用的是社区新增的 `unlimitedsvg` 视觉投影器类型，
+> 上游 llama.cpp 不认识，会报 `unknown projector type: unlimitedsvg`。
+> 仓库里的 `patches/llama.cpp-unlimited-svg.patch` 只是给 ggml 图和 mtmd 加了支持，
+> 与后端无关，Metal / CPU 都能吃。
+
+## 目录结构
+
+```
+IMG2SVG-Toolkit/
+├── app.py                      # FastAPI 后端：预处理 + SSE 转发
+├── static/index.html           # 单文件前端（无构建步骤）
+├── run.sh                      # 一键起 llama-server + 网页
+├── scripts/
+│   ├── setup.sh                # 一次性准备：conda 环境 + 模型 + 编译引擎
+│   └── download_models.sh      # 只下模型（约 2.9 GB）
+├── patches/
+│   └── llama.cpp-unlimited-svg.patch
+├── samples/                    # 测试图
+├── docs/                       # 截图
+└── models/                     # ← 运行时生成，不入库（.gitignore）
+```
+
+## 快速开始
+
+前置：macOS（Apple Silicon 或 Intel）或 Linux，已装 [Miniconda](https://docs.conda.io/en/latest/miniconda.html)、
+`git`、`cmake`（`brew install cmake` 或 `xcode-select --install` 自带的都行）。
+
+```bash
+git clone https://github.com/hintcnuie/IMG2SVG-Toolkit.git
+cd IMG2SVG-Toolkit
+bash scripts/setup.sh      # 建 conda 环境 → 下模型 → 编译 llama.cpp（首次约 15~40 分钟，取决于网速）
+./run.sh                   # 启动，打开 http://127.0.0.1:8000
+```
+
+`setup.sh` 是幂等的，中途断了重跑即可（已下好的模型和源码会跳过）。
+
+### 手动分步（想看每一步在干什么）
+
+**1) 独立的 Python 环境**（不污染 base 和其他项目）
+
+```bash
+conda create -y -n unlimited-svg python=3.12
+conda activate unlimited-svg
+pip install fastapi "uvicorn[standard]" httpx pillow python-multipart
+```
+
+> 国内如果 `conda create` 报 `CondaToSNonInteractiveError`，改用 conda-forge 镜像：
+> `conda create -y -n unlimited-svg --override-channels -c https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge python=3.12`
+
+**2) 模型（约 2.9 GB）**
+
+```bash
+bash scripts/download_models.sh
+# 默认走 hf-mirror.com；海外可 export HF_ENDPOINT=https://huggingface.co
+```
+
+下载的是社区 GGUF 量化版（`Xylolabs/Unlimited-SVG-GGUF`）：
+
+| 文件 | 大小 | 作用 |
+|---|---|---|
+| `Unlimited-SVG-Q5_K_M.gguf` | 2.1 GB | 主模型（MoE 解码器） |
+| `mmproj-Unlimited-SVG-BF16.gguf` | 827 MB | 视觉投影器（mmproj） |
+
+**3) 编译带补丁的推理引擎**
+
+```bash
+# 取 llama.cpp 源码，必须是指定 commit（补丁基于它生成）
+curl -L -o llama.tar.gz https://codeload.github.com/ggml-org/llama.cpp/tar.gz/ce94c097bc2e6d8023728ce9f85de8247264d8b7
+mkdir -p llama-src && tar xzf llama.tar.gz -C llama-src && mv llama-src/llama.cpp-* llama.cpp
+
+cd llama.cpp
+git apply -p1 ../patches/llama.cpp-unlimited-svg.patch     # 无 git 时：patch -p1 < ../patches/…
+
+# Apple Silicon（Metal）
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=ON -DGGML_NATIVE=ON \
+      -DCMAKE_OSX_ARCHITECTURES=arm64 -DLLAMA_CURL=OFF
+cmake --build build --target llama-server llama-mtmd-cli -j 10
+```
+
+编译完确认架构：`file build/bin/llama-server` 应显示 `Mach-O 64-bit executable arm64`（Apple Silicon）。
+
+**4) 启动**
+
+```bash
+cd ..
+./run.sh                    # 只监听本机
+HOST=0.0.0.0 ./run.sh       # 手机/平板同局域网可访问，会打印本机 IP
+```
+
+`run.sh` 会先起 `llama-server`（:8080，等 `/health` 就绪）再起网页（:8000），Ctrl+C 一起退出。
+日志：`logs/llama-server.log`、`logs/web.log`。
+
+可用环境变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `NGL` | `99` | Metal 卸载层数；`0` = 纯 CPU |
+| `THREADS` | arm64 `6` / 其他 `8` | 推理线程数 |
+| `CTX` | `32768` | 上下文长度 |
+| `HOST` | `127.0.0.1` | 监听地址 |
+| `PY` / `LLAMA_DIR` | 自动探测 | 自定义 Python 或引擎路径 |
+| `MM_EXTRA` | 空 | 视觉塔异常时用 `--no-mmproj-offload` 把投影器留在 CPU |
+
+## 使用方法
+
+1. 打开 http://127.0.0.1:8000 ，右上角出现绿点「推理服务就绪」即可用；
+2. 左边**点击选择 / 拖入 / ⌘V 粘贴**一张图（会被等比补成 2048×2048 灰底再送模型）；
+3. 调两个参数：
+   - **温度**：线稿、图标、图表用 0~0.3（保几何）；照片 0.5~0.8（减少重复描边死循环）
+   - **最大 token**：直接决定等多久。图标 2000~4000，照片级 10000+
+4. 点「开始生成」：约 15 秒视觉编码后开始出图，右下角实时显示字符数 / 用时 / 速度；
+5. 右侧上格看画、下格看源码（中间横线可拖，右上「收起源码」可只看画）；
+6. 完成后点「下载 SVG」，拿到的就是完整、可解析的矢量文件。
+
+快捷键：`⌘V` 粘贴图片；`停止` 中断生成（已产出的部分仍可下载，只要 `</svg>` 已闭合）。
+
+## 实测性能
+
+同一份代码、同一套 Q5_K_M 权重：
+
+| 指标 | Apple M4（Metal，`-ngl 99`） | Intel i9-9980HK（纯 CPU） |
+|---|---|---|
+| 加载模型 + 视觉塔 | 15 s | 4.6 s |
+| 视觉编码（首 token 前） | **14~15 s** | ~105 s |
+| 解码 | **105~122 tok/s**（230~244 字符/s） | 26 tok/s（65~72 字符/s） |
+| 百度 logo（约 4.2k 字符） | **32 s** | 2 分 54 秒 |
+| 复杂插画（1.4~1.6 万字符） | **58~70 s** | 218 s（9103 字符） |
+| 进程内存 | ~4.8 GB | ~7 GB |
+
+16 GB 统一内存足够（Metal 可用约 10.9 GB）；如果同时跑别的大模型，把 `CTX` 降到 16384 更稳。
+
+## 常见问题
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `unknown projector type: unlimitedsvg` | llama.cpp 没打补丁，或 commit 不对；按上面第 3 步重来 |
+| `Unknown CMake command "ggml_get_flags"` | 源码不完整（常见于从别的机器拷源码漏了 `ggml/`）；重新下完整 tarball |
+| `couldn't bind HTTP server socket 127.0.0.1:8080` | 上次的进程没退干净：`pkill -f llama-server; pkill -f uvicorn` |
+| 慢到 15 tok/s 左右 | 在 Apple Silicon 上跑了 x86_64 二进制（Rosetta）；重新原生编译 |
+| 首字等了一分钟以上 | 纯 CPU 上视觉编码就是慢；换 Metal 或降分辨率都不可行（位置表固定 2048²） |
+| 输出一直重复描边 | 提高温度（0.5~0.8），或降低 `max_tokens` 止损 |
+
+## 许可与致谢
+
+- 本项目代码：MIT（见 `LICENSE`）
+- 模型权重：[baidu/Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG)，MIT
+- GGUF 量化：[Xylolabs/Unlimited-SVG-GGUF](https://huggingface.co/Xylolabs/Unlimited-SVG-GGUF)
+- 推理引擎：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（本仓库只放补丁，不 vendor 源码）
+
+生成结果可商用（MIT），但请注意模型输出仍可能复刻训练数据中的风格，涉及商标/肖像时自行判断。
