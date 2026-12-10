@@ -72,6 +72,7 @@ cleanup() {
   echo; echo "[run] 关闭服务…"
   [ -n "${WEB_PID:-}" ] && kill "$WEB_PID" 2>/dev/null || true
   [ -n "${LLAMA_PID:-}" ] && kill "$LLAMA_PID" 2>/dev/null || true
+  rm -f "$LOG_DIR/llama.pid" "$LOG_DIR/web.pid"
 }
 trap cleanup EXIT INT TERM
 
@@ -84,6 +85,7 @@ echo "[run] llama-server :$LLAMA_PORT  (ngl=$NGL threads=$THREADS ctx=$CTX)"
   --jinja --no-warmup ${MM_EXTRA:+"$MM_EXTRA"} \
   > "$LOG_DIR/llama-server.log" 2>&1 &
 LLAMA_PID=$!
+echo "$LLAMA_PID" > "$LOG_DIR/llama.pid"    # 供菜单栏外壳退出时精确清理
 
 echo -n "[run] 等待模型加载"
 for i in $(seq 1 300); do
@@ -97,6 +99,7 @@ cd "$HERE"
 LLAMA_URL="http://127.0.0.1:$LLAMA_PORT" "$PY" -m uvicorn app:app --host "$HOST" --port "$WEB_PORT" \
   > "$LOG_DIR/web.log" 2>&1 &
 WEB_PID=$!
+echo "$WEB_PID" > "$LOG_DIR/web.pid"
 
 sleep 1
 if [ "$HOST" = "0.0.0.0" ]; then

@@ -61,6 +61,10 @@ IMG2SVG-Toolkit/
 │   └── download_models.sh      # 只下模型（约 2.9 GB）
 ├── patches/
 │   └── llama.cpp-unlimited-svg.patch
+├── macapp/                     # macOS 菜单栏外壳（Swift + WKWebView，无第三方依赖）
+│   ├── main.swift              # 托盘图标、原生窗口、启停后端
+│   ├── Info.plist              # LSUIElement=true（不占 Dock）
+│   └── build_app.sh            # 打包成可双击的 IMG2SVG.app
 ├── samples/                    # 测试图
 ├── docs/                       # 截图
 └── models/                     # ← 运行时生成，不入库（.gitignore）
@@ -160,6 +164,37 @@ HOST=0.0.0.0 ./run.sh       # 手机/平板同局域网可访问，会打印本�
 
 快捷键：`⌘V` 粘贴图片；`停止` 中断生成（已产出的部分仍可下载，只要 `</svg>` 已闭合）。
 
+## macOS 菜单栏应用（可选外壳）
+
+不想每次开终端敲 `./run.sh`、也不想留一个浏览器标签，可以把它做成菜单栏小应用：
+
+```bash
+# 1. 先确保命令行方式能跑通（后端已就绪可跳过）
+./run.sh
+
+# 2. 打包（需要 Xcode Command Line Tools：xcode-select --install）
+bash macapp/build_app.sh
+
+# 3. 双击启动
+open macapp/IMG2SVG.app
+```
+
+打包产物是 `macapp/IMG2SVG.app`（约 140 KB，ad-hoc 签名，仅本机可用，不入库）。
+
+行为说明：
+
+| 操作 | 结果 |
+|---|---|
+| 双击 `IMG2SVG.app` | 先探 `127.0.0.1:8000`；没在跑就在后台执行 `run.sh`（输出写 `logs/tray.log`），就绪后自动弹窗 |
+| 左键点菜单栏图标 | 显示 / 隐藏窗口（窗口里就是同一个网页，WKWebView 加载 `http://127.0.0.1:8000/`） |
+| 点窗口左上角红点 / `⌘W` | **只隐藏**，进程和后端继续跑，模型仍在显存里 |
+| 右键（或 ⌃+左键）图标 → 「退出（卸载模型）」 | 先 SIGTERM `run.sh`，再按 `logs/llama.pid`、`logs/web.pid` 兜底清理，最后 `pkill` 精确路径，端口和显存都释放 |
+| 菜单里「在浏览器中打开」 | 用默认浏览器打开同一个页面（想多开窗口调试时用） |
+
+实现要点：`LSUIElement=true` 所以不占 Dock；图标用 SF Symbol `photo.on.rectangle.angled`；`applicationShouldTerminateAfterLastWindowClosed` 返回 `false`，所以关窗不退出；退出路径统一收敛到 `quitAction()`。项目路径在打包时写入 `Contents/Resources/home.txt`，因此 `.app` 可以放在 `macapp/` 里，也可以整体拷到 `/Applications`（此时请把项目目录一起带上，或改 `home.txt`）。
+
+排查问题看两个日志：`logs/app.log`（外壳自身：健康检查、窗口、退出）、`logs/tray.log`（后端启动过程）。开发者自检可用 `IMG2SVG_AUTOTEST=1 ./macapp/IMG2SVG.app/Contents/MacOS/IMG2SVG`，会打印窗口显示/关闭与退出清理的过程后自动退出。
+
 ## 实测性能
 
 同一份代码、同一套 Q5_K_M 权重：
@@ -185,6 +220,8 @@ HOST=0.0.0.0 ./run.sh       # 手机/平板同局域网可访问，会打印本�
 | 慢到 15 tok/s 左右 | 在 Apple Silicon 上跑了 x86_64 二进制（Rosetta）；重新原生编译 |
 | 首字等了一分钟以上 | 纯 CPU 上视觉编码就是慢；换 Metal 或降分辨率都不可行（位置表固定 2048²） |
 | 输出一直重复描边 | 提高温度（0.5~0.8），或降低 `max_tokens` 止损 |
+| 双击 `IMG2SVG.app` 提示「已损坏 / 无法验证开发者」 | 本机自行打包未做公证：右键 → 打开；或 `xattr -dr com.apple.quarantine macapp/IMG2SVG.app` |
+| 菜单栏找不到图标 | 菜单栏太挤（小屏或刘海机型常见）被系统挤掉；先用 `chrome://` 同款网页确认后端正常，再看 `logs/app.log` |
 
 ## 许可与致谢
 

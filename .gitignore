@@ -11,4 +11,8 @@ __pycache__/
 llama.cpp/
 build/
 macapp/build/
+macapp/IMG2SVG.app/
 *.tar.gz
+# 本地软链（指向别处的模型目录与引擎源码），不入库
+/models
+/llama.cpp
