@@ -9,10 +9,12 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$HERE
 ARCH="$(uname -m)"
 DIST="$HERE/dist"
 STAGE="$DIST/stage"
-OUT="$DIST/IMG2SVG-Toolkit-$VERSION-$ARCH.dmg"
+STAMP="$(date +%Y%m%d-%H%M)"
+OUT="$DIST/IMG2SVG-Toolkit-$VERSION-$STAMP-$ARCH.dmg"
 
 echo "[dmg] 先确保 .app 是最新的"
 bash "$HERE/build_app.sh" >/dev/null
+BUILD_STAMP="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$HERE/IMG2SVG.app/Contents/Info.plist" 2>/dev/null || echo "$STAMP")"
 
 rm -rf "$STAGE" "$OUT"
 mkdir -p "$STAGE"
@@ -21,6 +23,9 @@ ln -s /Applications "$STAGE/应用程序"
 
 cat > "$STAGE/使用说明.txt" <<TXT
 IMG2SVG Toolkit —— 图片转可编辑 SVG（本地推理，模型不上传）
+
+版本
+  应用版本 ${VERSION}（构建 ${BUILD_STAMP}）
 
 安装
   把「IMG2SVG.app」拖到左边的「应用程序」文件夹即可（也可以直接在本窗口双击运行）。
@@ -53,4 +58,5 @@ hdiutil create -volname "IMG2SVG Toolkit" -srcfolder "$STAGE" -fs HFS+ \
 rm -rf "$STAGE"
 echo "[dmg] 完成"
 ls -lh "$OUT" | awk '{print "      " $9 "  " $5}'
+echo "      版本 ${VERSION}（构建 ${BUILD_STAMP}）"
 echo "      双击 DMG → 把应用拖进「应用程序」；或在本窗口直接双击运行。"

@@ -22,9 +22,14 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" \
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 printf '%s' "$ROOT" > "$APP/Contents/Resources/home.txt"    # 记住项目路径
 
+# 把构建时间写进 CFBundleVersion，方便在「关于」和 Finder 里区分包是哪天打的
+BUILD_STAMP="$(date +%Y%m%d.%H%M)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_STAMP" "$APP/Contents/Info.plist" 2>/dev/null || true
+
 echo "[build] ad-hoc 签名"
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "   （签名跳过，仍可在本机运行）"
 
 echo "[build] 完成：$APP"
+echo "        打包时间（CFBundleVersion）：$BUILD_STAMP"
 echo "        双击启动；托盘图标左键开关窗口，右键菜单可退出并卸载模型。"
 du -sh "$APP"

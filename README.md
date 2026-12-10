@@ -181,10 +181,12 @@ bash macapp/build_app.sh
 open macapp/IMG2SVG.app
 
 # 4.（可选）打成 DMG 分发 / 安装
-bash macapp/make_dmg.sh       # 产物：macapp/dist/IMG2SVG-Toolkit-1.0-arm64.dmg
+bash macapp/make_dmg.sh       # 产物：macapp/dist/IMG2SVG-Toolkit-1.0-20261211-0012-arm64.dmg
 ```
 
 DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提示「无法验证开发者」时右键 → 打开。应用本身只是外壳，真正的推理依赖项目目录里的 llama.cpp 与模型，所以**项目目录要保留在原位**（打包时把路径写进了 `Contents/Resources/home.txt`）。
+
+DMG 文件名带打包时间戳（`版本-年月日-时分-架构`），`CFBundleVersion` 也会被写成 `年月日.时分`，所以每次重打的包都能一眼区分新旧，不会互相覆盖。
 
 打包产物是 `macapp/IMG2SVG.app`（约 140 KB，ad-hoc 签名，仅本机可用，不入库）。
 
