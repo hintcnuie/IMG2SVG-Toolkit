@@ -512,8 +512,17 @@ function toast(msg) {
   t._h = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
+// 用原图文件名推导导出名：aaa.png → aaa.svg；没有原图（比如直接粘贴）才用时间戳
+function svgFileName() {
+  const src = currentFile?.name || "";
+  let base = src.replace(/\.[^./\\]+$/, "").trim();     // 去掉最后一个扩展名
+  base = base.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_"); // 去掉文件名里的非法字符
+  if (base) return base + ".svg";
+  return "unlimited-svg-" + Date.now() + ".svg";
+}
+
 async function saveSvg(svg) {
-  const name = "unlimited-svg-" + Date.now() + ".svg";
+  const name = svgFileName();
   // 桌面外壳（WKWebView）里改用原生保存面板：blob + a[download] 在 WKWebView 里会被静默忽略
   const bridge = window.webkit?.messageHandlers?.saveSVG;
   if (bridge) { bridge.postMessage({ name, data: svg }); return; }
