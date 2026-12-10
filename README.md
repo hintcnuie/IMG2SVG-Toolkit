@@ -21,6 +21,7 @@ Unlimited-SVG 本身只给了两个 Python 推理脚本（`infer_hf.py` / `infer
 - 图片 → 分层、可编辑的 SVG（`<g>` / `<path>` / 渐变 / clipPath，可在 Illustrator、Figma、Inkscape 里改）
 - **流式实时绘制**：视觉编码完成后约 15 秒开始出图，之后 100+ token/s 持续作画
 - 预览与源码上下分栏，可拖拽改比例，源码自动滚到底
+- 界面主题：右上角「浅色 / 深色 / 自动」（自动＝跟随系统），选择记在 localStorage
 - 纯本地推理，不上传图片；支持局域网访问（`HOST=0.0.0.0`）
 - Apple Silicon 默认 Metal 全卸载（`-ngl 99`），Intel Mac 自动退到 CPU
 
@@ -195,6 +196,7 @@ DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提�
 | 再次双击（不管是从 DMG、`/Applications` 还是仓库里） | 已有实例持锁 → 新进程只发一条唤醒通知就退出，已有实例把窗口亮到最前，**不会重复加载模型** |
 | 后端已经在跑（比如终端里 `./run.sh` 起的） | 直接复用，菜单项变成「退出（保留已在运行的后端）」，退出时不动它 |
 | 左键点菜单栏图标 | 显示 / 隐藏窗口（窗口里就是同一个网页，WKWebView 加载 `http://127.0.0.1:8000/`） |
+| 点左侧虚线框「点击选择」 | 弹出系统原生的图片选择面板（WKWebView 里 `<input type=file>` 必须由 `WKUIDelegate.runOpenPanelWith` 接管，否则点了没反应） |
 | 点窗口左上角红点 / `⌘W` | **只隐藏**，进程和后端继续跑，模型仍在显存里 |
 | 右键（或 ⌃+左键）图标 → 「退出（卸载模型）」 | 仅当后端是本应用拉起的才清理：先 SIGTERM `run.sh`，再按 `logs/llama.pid`、`logs/web.pid` 兜底，端口和显存都释放 |
 | 菜单里「在浏览器中打开」 | 用默认浏览器打开同一个页面（想多开窗口调试时用） |
@@ -232,6 +234,7 @@ DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提�
 | 输出一直重复描边 | 提高温度（0.5~0.8），或降低 `max_tokens` 止损 |
 | 双击 `IMG2SVG.app` 提示「已损坏 / 无法验证开发者」 | 本机自行打包未做公证：右键 → 打开；或 `xattr -dr com.apple.quarantine macapp/IMG2SVG.app` |
 | 菜单栏找不到图标 | 菜单栏太挤（小屏或刘海机型常见）被系统挤掉；先用 `chrome://` 同款网页确认后端正常，再看 `logs/app.log` |
+| 应用里点「选择图片」没反应 | 旧版本没实现 `WKUIDelegate.runOpenPanelWith`；重新 `bash macapp/build_app.sh`（日志里应出现 `runOpenPanel: 打开图片选择面板`） |
 
 ## 许可与致谢
 

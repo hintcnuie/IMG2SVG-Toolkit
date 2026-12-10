@@ -3,6 +3,7 @@
 // 点托盘图标弹出原生窗口（内嵌 WKWebView）；关窗 = 只隐藏；右键托盘 → 退出（卸载模型）
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 let webPort = 8000
 let pageURL = URL(string: "http://127.0.0.1:\(webPort)/")!
@@ -86,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var ticks = 0
     private var didStartBackend = false              // 后端是本进程拉起的才由本进程负责关掉
     private var quitItem: NSMenuItem!
+    private var openPanelBusy = false                // 文件选择面板防重入
 
     // MARK: - 生命周期
 
@@ -179,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let web = WKWebView(frame: rect, configuration: cfg)
         web.autoresizingMask = [.width, .height]
         web.setValue(false, forKey: "drawsBackground")
+        web.uiDelegate = self                            // 没有它，页面里的「选择图片」点击无反应
         w.contentView = web
 
         window = w
@@ -382,6 +385,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         a.alertStyle = .warning
         a.addButton(withTitle: "好")
         a.runModal()
+    }
+}
+
+// MARK: - 文件选择：WKWebView 里 <input type="file"> 必须由 WKUIDelegate 弹原生面板
+extension AppDelegate: WKUIDelegate {
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        guard !openPanelBusy else { return }               // 连点两下只开一个面板
+        openPanelBusy = true
+        logLine("runOpenPanel: 打开图片选择面板")
+
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.image, .jpeg, .png, .gif, .heic, .webP, .tiff, .bmp]
+        panel.allowsOtherFileTypes = true                  // svg/pdf 等也放行，由页面自己判断类型
+        panel.title = "选择一张图片"
+        panel.prompt = "选择"
+        panel.message = "选好的图会在右侧实时转成 SVG"
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] resp in
+            guard let self else { return }
+            defer { self.openPanelBusy = false }
+            if resp == .OK {
+                logLine("runOpenPanel: 选中 \(panel.url?.lastPathComponent ?? "?")")
+                completionHandler(panel.urls)
+            } else {
+                logLine("runOpenPanel: 取消")
+                completionHandler(nil)
+            }
+            self.showWindow()                               // 选完把窗口顶回最前
+        }
     }
 }
 

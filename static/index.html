@@ -4,8 +4,17 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Unlimited-SVG · 实时矢量重绘</title>
+<script>
+  /* 首帧前定主题，避免闪白/闪黑；跟随系统时按系统偏好解析 */
+  try {
+    var _p = localStorage.getItem("svg-theme") || "system";
+    var _sys = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.dataset.theme = _p === "system" ? _sys : _p;
+  } catch (e) { document.documentElement.dataset.theme = "dark"; }
+</script>
 <style>
   :root{
+    color-scheme:dark;
     --bg:#0b0d12; --panel:#12151c; --panel2:#171b24; --line:#242a36;
     --txt:#e7ebf3; --dim:#8b95a7; --accent:#5b9cff; --ok:#3ddc97; --warn:#ffb454;
   }
@@ -23,6 +32,39 @@
   header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
   header .sub{color:var(--dim);font-size:12px}
   .pill{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+  /* 主题切换（浅色 / 深色 / 跟随系统） */
+  .theme{display:flex;align-items:center;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px}
+  .theme button{appearance:none;border:0;background:transparent;color:var(--dim);font-size:12px;padding:3px 10px;border-radius:999px;cursor:pointer;line-height:1.4}
+  .theme button:hover{border:0;background:transparent;color:var(--txt)}
+  .theme button.on{background:var(--accent);color:#fff;font-weight:600}
+
+  /* 浅色主题：只覆盖写死的颜色，其余走变量 */
+  :root[data-theme="dark"]{color-scheme:dark}
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#eef1f7; --panel:#ffffff; --panel2:#f6f8fc; --line:#d9e0ea;
+    --txt:#151b28; --dim:#5f6a7b; --accent:#2f6fd0; --ok:#0fa968; --warn:#a8690a;
+  }
+  :root[data-theme="light"] body{background:radial-gradient(1200px 600px at 20% -10%,#e2ebfb 0%,var(--bg) 60%)}
+  :root[data-theme="light"] header{background:rgba(255,255,255,.78)}
+  :root[data-theme="light"] .theme button.on{background:var(--accent);color:#fff}
+  :root[data-theme="light"] #drop{border-color:#c7d2e2;background:repeating-conic-gradient(#f3f6fb 0% 25%,#e9eff7 0% 50%) 50%/18px 18px}
+  :root[data-theme="light"] #drop.over{border-color:var(--accent);background:#e9f1ff}
+  :root[data-theme="light"] input[type=number]{background:#fff}
+  :root[data-theme="light"] button{background:#eef2f8}
+  :root[data-theme="light"] button:hover{background:#e3eaf5;border-color:#c2ccda}
+  :root[data-theme="light"] button.ghost{background:transparent}
+  :root[data-theme="light"] #stage{background:repeating-conic-gradient(#f8fafd 0% 25%,#eef2f8 0% 50%) 50%/22px 22px}
+  :root[data-theme="light"] #placeholder{color:#9aa5b7}
+  :root[data-theme="light"] .splitter{background:#e6ebf3}
+  :root[data-theme="light"] .splitter::after{background:#c3ccda}
+  :root[data-theme="light"] #codePane{background:#fbfcfe;border-top-color:#e8edf5}
+  :root[data-theme="light"] #codeHead{background:#f1f4fa;border-bottom-color:#e8edf5}
+  :root[data-theme="light"] #codeHead b{color:#1c6b45}
+  :root[data-theme="light"] #code{background:#fbfcfe;color:#1c6b45}
+  :root[data-theme="light"] #code::selection{background:#cfe0ff}
+  :root[data-theme="light"] #buildHint{background:rgba(255,255,255,.9);color:#2b3548}
+  :root[data-theme="light"] .spin{border-color:rgba(0,0,0,.15);border-top-color:var(--accent)}
   .dot{width:8px;height:8px;border-radius:50%;background:#555}
   .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
   .dot.bad{background:#ff5c6c}
@@ -106,6 +148,11 @@
   <h1>Unlimited-SVG</h1>
   <span class="sub">图片 → 可编辑矢量图，逐 token 实时重绘</span>
   <div class="pill"><span class="dot" id="dot"></span><span id="statusTxt">检查后端…</span></div>
+  <div class="theme" id="themeBar" role="group" aria-label="主题">
+    <button data-theme-pref="light">浅色</button>
+    <button data-theme-pref="dark">深色</button>
+    <button data-theme-pref="system">自动</button>
+  </div>
 </header>
 
 <main>
@@ -189,6 +236,24 @@ const temp = $("temp"), tempVal = $("tempVal"), maxtok = $("maxtok");
 const progress = $("progress"), spin = $("spin"), footTxt = $("footTxt");
 const dot = $("dot"), statusTxt = $("statusTxt");
 
+/* ---------- 主题：浅色 / 深色 / 跟随系统 ---------- */
+const themeBar = $("themeBar");
+const themeBtns = [...themeBar.querySelectorAll("button")];
+const sysLight = window.matchMedia("(prefers-color-scheme: light)");
+
+function resolveTheme(pref) {
+  return pref === "system" ? (sysLight.matches ? "light" : "dark") : pref;
+}
+function applyTheme(pref, persist) {
+  document.documentElement.dataset.theme = resolveTheme(pref);
+  themeBtns.forEach(b => b.classList.toggle("on", b.dataset.themePref === pref));
+  if (persist) { try { localStorage.setItem("svg-theme", pref); } catch (e) {} }
+}
+let themePref = (() => { try { return localStorage.getItem("svg-theme") || "system"; } catch (e) { return "system"; } })();
+applyTheme(themePref, false);
+themeBtns.forEach(b => b.addEventListener("click", () => { themePref = b.dataset.themePref; applyTheme(themePref, true); }));
+sysLight.addEventListener("change", () => { if (themePref === "system") applyTheme("system", false); });
+
 let currentFile = null, controller = null, raw = "", timer = null, lastRender = 0, t0 = 0, busy = false;
 
 /* ---------- 后端健康检查 ---------- */
@@ -212,11 +277,24 @@ function loadFile(f) {
   runBtn.disabled = false;
   resetView();
 }
-drop.addEventListener("click", () => file.click());
-file.addEventListener("change", (e) => loadFile(e.target.files[0]));
+// 注意：原生 WKWebView 里 <input type=file> 的点击必须由 App 侧实现 runOpenPanel（见 macapp/main.swift）
+drop.addEventListener("click", (e) => {
+  if (e.target === file) return;      // 别把 input 自己的点击再转一手
+  file.click();
+});
+file.addEventListener("change", (e) => {
+  loadFile(e.target.files[0]);
+  file.value = "";                    // 允许连续选同一张图
+});
 ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => loadFile(e.dataTransfer.files[0]));
+// 拖到窗口任意位置也接住，避免浏览器直接导航到图片
+["dragover","drop"].forEach(ev => document.addEventListener(ev, e => {
+  if (e.target.closest("#drop")) return;
+  e.preventDefault();
+  if (ev === "drop") loadFile(e.dataTransfer.files[0]);
+}));
 document.addEventListener("paste", e => {
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
   if (item) loadFile(item.getAsFile());
