@@ -1,5 +1,8 @@
-# 模型权重（约 2.9 GB，不入库）
-models/*.gguf
+# 模型权重与引擎源码（约 2.9 GB，GitHub 单文件 100 MB 限制，不入库）
+# 只放行一个校验清单和说明，方便别人核对本地文件是否完整
+/models/*
+!/models/README.md
+!/models/SHA256SUMS
 
 # 运行时产物
 logs/
@@ -13,8 +16,8 @@ build/
 macapp/build/
 macapp/IMG2SVG.app/
 *.tar.gz
-# 本地软链（指向别处的模型目录与引擎源码），不入库
-/models
+
+# 本地引擎源码目录（不随仓库分发）
 /llama.cpp
 
 macapp/dist/

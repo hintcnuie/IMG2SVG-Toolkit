@@ -69,7 +69,7 @@ IMG2SVG-Toolkit/
 │   └── make_dmg.sh             # 打包成可分发的 DMG（内含「应用程序」快捷方式）
 ├── samples/                    # 测试图
 ├── docs/                       # 截图
-└── models/                     # ← 运行时生成，不入库（.gitignore）
+└── models/                     # 权重目录（2.9 GB，不入库；只提交 README + SHA256SUMS）
 ```
 
 ## 快速开始
@@ -112,6 +112,14 @@ bash scripts/download_models.sh
 |---|---|---|
 | `Unlimited-SVG-Q5_K_M.gguf` | 2.1 GB | 主模型（MoE 解码器） |
 | `mmproj-Unlimited-SVG-BF16.gguf` | 827 MB | 视觉投影器（mmproj） |
+
+权重放在 `models/`，是**落在本地的真实文件**（不是软链），校验清单在 `models/SHA256SUMS`：
+
+```bash
+cd models && shasum -a 256 -c SHA256SUMS
+```
+
+这两个文件不会进 git：GitHub 单文件上限 100 MB，主权重 2.2 GB、mmproj 867 MB 都超限；Releases 单文件上限 2 GB 也装不下主权重，Git LFS 免费额度只有 1 GB。所以仓库里只提交 `models/README.md` 和 `models/SHA256SUMS`，权重靠脚本下载。
 
 **3) 编译带补丁的推理引擎**
 
