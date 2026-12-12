@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B4C8F"/>
+      <stop offset="0.55" stop-color="#1687C4"/>
+      <stop offset="1" stop-color="#18C3C8"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#gloss)"/>
+
+  <g transform="translate(0,22)">
+    <!-- 地基 -->
+    <path d="M 206 664 L 806 664" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>
+
+    <!-- 左半：像素块面（位图） -->
+    <path d="M 500 372 L 440 372 L 440 431 L 380 431 L 380 490 L 320 490 L 320 549
+             L 260 549 L 260 608 L 200 608 L 200 664 L 500 664 Z"
+          fill="#ffffff"/>
+
+    <!-- 右半：矢量曲线（同一个山，锚点可编辑） -->
+    <path d="M 500 372 C 570 412 600 480 640 512 C 690 552 712 610 768 638 L 806 658"
+          fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round"/>
+
+    <g fill="#ffffff">
+      <rect x="478" y="350" width="44" height="44" rx="9"/>
+      <rect x="618" y="490" width="44" height="44" rx="9"/>
+    </g>
+
+    <!-- 太阳 -->
+    <circle cx="712" cy="430" r="30" fill="none" stroke="#ffffff" stroke-width="26"/>
+  </g>
+</svg>

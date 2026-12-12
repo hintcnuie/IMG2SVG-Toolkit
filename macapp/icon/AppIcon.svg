@@ -1,38 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1B4C8F"/>
-      <stop offset="0.55" stop-color="#1687C4"/>
-      <stop offset="1" stop-color="#18C3C8"/>
+      <stop offset="0" stop-color="#1AA3C6"/>
+      <stop offset="0.5" stop-color="#3E7BD8"/>
+      <stop offset="1" stop-color="#7A5AE0"/>
     </linearGradient>
     <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#gloss)"/>
 
-  <g transform="translate(0,22)">
-    <!-- 地基 -->
-    <path d="M 206 664 L 806 664" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>
-
-    <!-- 左半：像素块面（位图） -->
-    <path d="M 500 372 L 440 372 L 440 431 L 380 431 L 380 490 L 320 490 L 320 549
-             L 260 549 L 260 608 L 200 608 L 200 664 L 500 664 Z"
-          fill="#ffffff"/>
-
-    <!-- 右半：矢量曲线（同一个山，锚点可编辑） -->
-    <path d="M 500 372 C 570 412 600 480 640 512 C 690 552 712 610 768 638 L 806 658"
-          fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round"/>
-
-    <g fill="#ffffff">
-      <rect x="478" y="350" width="44" height="44" rx="9"/>
-      <rect x="618" y="490" width="44" height="44" rx="9"/>
-    </g>
-
-    <!-- 太阳 -->
-    <circle cx="712" cy="430" r="30" fill="none" stroke="#ffffff" stroke-width="26"/>
+  <!-- 左：图片 -->
+  <g stroke="#ffffff" fill="none" stroke-width="28" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="166" y="374" width="210" height="276" rx="40"/>
+    <circle cx="222" cy="440" r="21" stroke-width="22"/>
+    <path d="M 198 602 L 252 532 L 290 570 L 342 510"/>
   </g>
+
+  <!-- 中：转换箭头 -->
+  <g stroke="#ffffff" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 404 514 L 492 514"/>
+    <path d="M 456 480 L 492 514 L 456 548"/>
+  </g>
+
+  <!-- 右：SVG 文件 -->
+  <g stroke="#ffffff" fill="none" stroke-width="28" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 540 388 Q 540 356 572 356 L 706 356 L 772 422 L 772 646 Q 772 678 740 678 L 572 678 Q 540 678 540 646 Z"/>
+    <path d="M 706 356 L 706 422 L 772 422" stroke-width="22"/>
+    <!-- 文档里的矢量节点 -->
+    <path d="M 576 512 C 606 512 612 470 656 470 C 700 470 706 512 744 512" stroke-width="22"/>
+  </g>
+  <g fill="#ffffff">
+    <rect x="645" y="459" width="22" height="22" rx="5"/>
+  </g>
+
+  <!-- SVG 文字 -->
+  <text x="656" y="632" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+        font-size="82" font-weight="700" letter-spacing="2" fill="#ffffff">SVG</text>
 </svg>
