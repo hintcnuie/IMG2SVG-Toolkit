@@ -198,6 +198,25 @@
   #vtStage.hasart{cursor:grab}
   #vtStage.hasart.grabbing{cursor:grabbing}
   #vtStage svg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;max-height:none;pointer-events:none}
+
+  /* 源码/图形双向选中 */
+  #vtSelInfo{
+    display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
+    font-size:11px;color:var(--txt);background:rgba(75,140,245,.14);border:1px solid rgba(75,140,245,.45);
+    font-variant-numeric:tabular-nums;
+  }
+  #vtSelInfo .k{color:var(--dim)}
+  #vtCode .cl{margin:0;white-space:pre-wrap;word-break:break-all}
+  .codetip{opacity:.55;letter-spacing:0}
+  #vtCode .eltok{border-radius:3px;cursor:pointer;transition:background .12s,box-shadow .12s}
+  #vtCode .eltok:hover{background:rgba(75,140,245,.20);box-shadow:0 0 0 1px rgba(75,140,245,.35)}
+  #vtCode .eltok.on{background:rgba(75,140,245,.40);box-shadow:inset 3px 0 0 var(--accent)}
+  :root[data-theme="light"] #vtCode .eltok:hover{background:rgba(37,99,235,.12)}
+  :root[data-theme="light"] #vtCode .eltok.on{background:rgba(37,99,235,.26)}
+  #vtHl{pointer-events:none}
+  #vtHl .wash,#vtHl .wash *{fill:var(--accent);fill-opacity:.16;stroke:none;vector-effect:non-scaling-stroke}
+  #vtHl .edge,#vtHl .edge *{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+  #vtHl .bbox{fill:none;stroke:var(--accent);stroke-opacity:.55;stroke-dasharray:5 4;stroke-width:1;vector-effect:non-scaling-stroke}
   /* 轻提示 */
   #toast{
     position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);z-index:99;
@@ -325,7 +344,7 @@
       <div class="splitter" id="splitter" title="拖动调整上下比例"></div>
       <div id="codePane">
         <div id="codeHead">
-          <span>SVG 源码</span>
+          <span>SVG 源码 <span class="codetip">· 点任意一行选中对应图形</span></span>
           <span><b id="codeLen">0</b> 字符</span>
         </div>
         <pre id="code"></pre>
@@ -437,6 +456,7 @@
           <button data-c="#f59e0b" style="--c:#f59e0b" title="橙"></button>
         </div>
       </div>
+      <span class="selinfo hidden" id="vtSelInfo"></span>
       <span class="zoomit" id="vtZoomTip">滚轮缩放 · 拖动平移 · 双击复位</span>
     </div>
     <div class="view">
@@ -906,8 +926,6 @@ async function vtConvert() {
     vtState.color = null;
     vtView.userZoom = false;
     vtRender();
-    vtCode.textContent = j.svg;
-    $("vtCodeLen").textContent = j.svg.length;
     $("vtChars").textContent = j.svg.length.toLocaleString();
     $("vtPaths").textContent = (j.svg.match(/<path\b/g) || []).length;
     $("vtT").textContent = ((performance.now() - started) / 1000).toFixed(2) + "s";
@@ -944,6 +962,7 @@ function vtRender() {
   const ph = $("vtPlaceholder");
   if (ph) ph.classList.add("hidden");
   vtSyncColorUI();
+  vtRenderCode(vtCurrentSvg());
 }
 
 const VT_PRESETS = {
@@ -981,7 +1000,7 @@ $("vtClear").addEventListener("click", () => {
   vtView.userZoom = false;
   $("vtZoomPct").textContent = "100%";
   $("vtColorBox").classList.add("hidden");
-  vtCode.textContent = ""; $("vtCodeLen").textContent = "0";
+  vtRenderCode("");
   $("vtDl").disabled = true; $("vtRun").disabled = true;
   $("vtT").textContent = "–"; $("vtChars").textContent = "–"; $("vtPaths").textContent = "–";
   $("vtFoot").textContent = "等待选择图片";
@@ -1062,21 +1081,29 @@ vtStage.addEventListener("wheel", (e) => {
 let vtDrag = null;
 vtStage.addEventListener("mousedown", (e) => {
   if (!vtHasSvg() || e.button !== 0) return;
-  vtDrag = { sx: e.clientX, sy: e.clientY, ox: vtView.x, oy: vtView.y };
+  vtDrag = { sx: e.clientX, sy: e.clientY, ox: vtView.x, oy: vtView.y, moved: false };
   vtStage.classList.add("grabbing");
   e.preventDefault();
 });
 window.addEventListener("mousemove", (e) => {
   if (!vtDrag) return;
-  vtView.x = vtDrag.ox + (e.clientX - vtDrag.sx);
-  vtView.y = vtDrag.oy + (e.clientY - vtDrag.sy);
+  const dx = e.clientX - vtDrag.sx, dy = e.clientY - vtDrag.sy;
+  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) vtDrag.moved = true;
+  vtView.x = vtDrag.ox + dx;
+  vtView.y = vtDrag.oy + dy;
   vtView.userZoom = true;
   vtApply();
 });
-window.addEventListener("mouseup", () => {
+window.addEventListener("mouseup", (e) => {
   if (!vtDrag) return;
+  const wasClick = !vtDrag.moved;
   vtDrag = null;
   vtStage.classList.remove("grabbing");
+  if (wasClick) {
+    const b = vtStage.getBoundingClientRect();
+    if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom)
+      vtPickAt(e.clientX, e.clientY);
+  }
 });
 vtStage.addEventListener("dblclick", () => { if (vtHasSvg()) vtFit(); });
 
@@ -1203,11 +1230,9 @@ function vtSetColor(c) {
   vtState.color = (c === vtState.ink.base) ? null : c;
   vtApplyColorDom();
   vtSyncColorUI();
-  if (vtCodeOn) {
-    const t = vtCurrentSvg();
-    vtCode.textContent = t;
-    $("vtCodeLen").textContent = t.length;
-  }
+  const keep = vtSel;
+  vtRenderCode(vtCurrentSvg());
+  if (keep != null) vtSelect(keep);
 }
 
 $("vtColor").addEventListener("input", (e) => vtSetColor(e.target.value));
@@ -1215,6 +1240,174 @@ $("vtSwatches").querySelectorAll("button").forEach(b => b.addEventListener("clic
   e.stopPropagation();
   vtSetColor(b.dataset.c);
 }));
+
+
+/* ---------- 源码 ↔ 图形 双向选中 ---------- */
+let vtSel = null;                       // 选中元素在 svg 内的文档序（不含 svg 根）
+const VT_NS = "http://www.w3.org/2000/svg";
+
+function vtEscHtml(t) {
+  return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// 把 SVG 源码渲染成「每行可点」的代码，元素起始标签带 data-el 序号
+function vtRenderCode(text) {
+  vtSel = null;
+  if (!text) {
+    vtCode.innerHTML = "";
+    $("vtCodeLen").textContent = "0";
+    vtUpdateSelUI();
+    return;
+  }
+  let idx = 0, rootSeen = false;
+  const rows = String(text).split("\n").map(line => {
+    let html = "", last = 0, m;
+    const re = /<[^>]*>/g;
+    while ((m = re.exec(line)) !== null) {
+      html += vtEscHtml(line.slice(last, m.index));
+      const tok = m[0];
+      const isStart = /^<[a-zA-Z]/.test(tok);
+      if (isStart && /^<svg[\s>]/.test(tok) && !rootSeen) {
+        rootSeen = true;                                 // <svg> 根不参与选中
+        html += vtEscHtml(tok);
+      } else if (isStart) {
+        html += `<span class="eltok" data-el="${idx}">${vtEscHtml(tok)}</span>`;
+        idx++;
+      } else {
+        html += vtEscHtml(tok);
+      }
+      last = m.index + tok.length;
+    }
+    html += vtEscHtml(line.slice(last));
+    return `<div class="cl">${html || " "}</div>`;
+  });
+  vtCode.innerHTML = rows.join("");
+  $("vtCodeLen").textContent = String(text).length;
+  vtUpdateSelUI();
+}
+
+function vtPickNodes() {
+  const el = vtStage.querySelector("svg");
+  return el ? el.querySelectorAll("*") : [];
+}
+
+function vtUpdateSelUI() {
+  const chip = $("vtSelInfo");
+  const nodes = vtPickNodes();
+  const t = (vtSel != null) ? nodes[vtSel] : null;
+  if (!t) { chip.classList.add("hidden"); chip.textContent = ""; return; }
+  const fill = (t.getAttribute("fill") || "").toLowerCase();
+  const tag = t.tagName.toLowerCase();
+  chip.innerHTML = `<span>#${vtSel}</span><span class="k">·</span><span>${tag}</span>` +
+    (fill && fill !== "none" ? `<span class="k">·</span><span class="k">fill</span><span>${fill}</span>` : "");
+  chip.classList.remove("hidden");
+}
+
+function vtMarkCode() {
+  vtCode.querySelectorAll(".eltok.on").forEach(n => n.classList.remove("on"));
+  if (vtSel == null) return;
+  const tok = vtCode.querySelector(`.eltok[data-el="${vtSel}"]`);
+  if (!tok) return;
+  tok.classList.add("on");
+  if (!vtCodePane.classList.contains("hidden")) tok.scrollIntoView({ block: "center", inline: "nearest" });
+}
+
+function vtCleanClone(node) {
+  node.removeAttribute("id");
+  node.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+  return node;
+}
+
+function vtPaintSel() {
+  const el = vtStage.querySelector("svg");
+  if (!el) return;
+  el.querySelectorAll("#vtHl").forEach(n => n.remove());
+  const t = (vtSel != null) ? el.querySelectorAll("*")[vtSel] : null;
+  if (!t) return;
+  let bb = null;
+  try { bb = t.getBBox(); } catch (err) { bb = null; }
+  if (!bb || (!bb.width && !bb.height)) return;      // 没有几何形状（如 title/desc）
+  const g = document.createElementNS(VT_NS, "g");
+  g.setAttribute("id", "vtHl");
+  const wash = vtCleanClone(t.cloneNode(true));
+  wash.setAttribute("class", "wash");
+  const edge = vtCleanClone(t.cloneNode(true));
+  edge.setAttribute("class", "edge");
+  const rect = document.createElementNS(VT_NS, "rect");
+  rect.setAttribute("class", "bbox");
+  rect.setAttribute("x", bb.x - 4); rect.setAttribute("y", bb.y - 4);
+  rect.setAttribute("width", bb.width + 8); rect.setAttribute("height", bb.height + 8);
+  const canvas = (() => { try { return el.getBBox(); } catch (e) { return null; } })();
+  const huge = canvas && bb.width * bb.height > canvas.width * canvas.height * 0.55;
+  if (!huge) g.appendChild(wash);          // 整张画布级的大形状只描边，别糊成一片
+  g.appendChild(edge);
+  g.appendChild(rect);
+  el.appendChild(g);
+}
+
+function vtEnsureVisible(r) {
+  if (!r) return;
+  const box = vtStage.getBoundingClientRect();
+  const m = 26;
+  const inside = r.left >= box.left + m && r.top >= box.top + m &&
+                 r.right <= box.right - m && r.bottom <= box.bottom - m;
+  if (inside) return;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  vtView.x += (box.left + box.width / 2) - cx;
+  vtView.y += (box.top + box.height / 2) - cy;
+  vtView.userZoom = true;
+  vtApply();
+}
+
+function vtSelect(i) {
+  const nodes = vtPickNodes();
+  vtSel = (i != null && nodes[i]) ? i : null;
+  vtPaintSel();
+  vtMarkCode();
+  vtUpdateSelUI();
+  if (vtSel != null) {
+    const hl = vtStage.querySelector("#vtHl .edge") || vtStage.querySelector("#vtHl");
+    if (hl && hl.getBoundingClientRect) vtEnsureVisible(hl.getBoundingClientRect());
+  }
+}
+
+// 点击源码里的一行
+vtCode.addEventListener("click", (e) => {
+  const tok = e.target.closest ? e.target.closest(".eltok") : null;
+  if (!tok) return;
+  const i = parseInt(tok.dataset.el, 10);
+  vtSelect(vtSel === i ? null : i);
+});
+
+// 点击画布上的图形 → 反向选中源码（拖动不算点击）
+function vtPickAt(cx, cy) {
+  const el = vtStage.querySelector("svg");
+  if (!el) return;
+  const prev = el.style.pointerEvents;
+  el.style.pointerEvents = "auto";
+  const hits = document.elementsFromPoint(cx, cy).filter(n => n !== el && el.contains(n));
+  el.style.pointerEvents = prev;
+  if (!hits.length) { vtSelect(null); return; }
+  // 优先取“不是整张画布底色”的那个，避免永远选到最底层的白底
+  let canvasArea = 0;
+  try { const b = el.getBBox(); canvasArea = Math.max(1, b.width * b.height); } catch (err) {}
+  const nodes = [...el.querySelectorAll("*")];
+  let chosen = null;
+  for (const h of hits) {
+    let bb = null;
+    try { bb = h.getBBox(); } catch (err) { bb = null; }
+    if (!bb) continue;
+    if (bb.width * bb.height < canvasArea * 0.7) { chosen = h; break; }
+    if (!chosen) chosen = h;
+  }
+  if (!chosen) chosen = hits[0];
+  const i = nodes.indexOf(chosen);
+  vtSelect(i >= 0 ? i : null);
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && typeof activePage !== "undefined" && activePage === "vtracer") vtSelect(null);
+});
 
 /* 源码区显隐 + 拖拽分栏（VTracer） */
 function bindSplitter(sp, stagePane, codePane) {
@@ -1249,11 +1442,7 @@ $("vtToggleCode").addEventListener("click", () => {
   vtCodePane.classList.toggle("hidden", !vtCodeOn);
   vtSplitter.classList.toggle("hidden", !vtCodeOn);
   $("vtToggleCode").textContent = vtCodeOn ? "收起源码" : "查看源码";
-  if (vtCodeOn && vtState.raw) {          // 打开时同步当前（可能改过色的）源码
-    const t = vtCurrentSvg();
-    vtCode.textContent = t;
-    $("vtCodeLen").textContent = t.length;
-  }
+  if (vtCodeOn) vtMarkCode();             // 打开时把已选节点滚进视野
 });
 
 function vtSvgName() {
