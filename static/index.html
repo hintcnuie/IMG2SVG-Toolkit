@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Unlimited-SVG · 实时矢量重绘</title>
+<title>IMG2SVG Toolkit · 图片转矢量</title>
 <script>
   /* 首帧前定主题，避免闪白/闪黑；跟随系统时按系统偏好解析 */
   try {
@@ -54,21 +54,48 @@
   :root[data-theme="light"] button{background:#eef2f8}
   :root[data-theme="light"] button:hover{background:#e3eaf5;border-color:#c2ccda}
   :root[data-theme="light"] button.ghost{background:transparent}
-  :root[data-theme="light"] #stage{background:repeating-conic-gradient(#f8fafd 0% 25%,#eef2f8 0% 50%) 50%/22px 22px}
-  :root[data-theme="light"] #placeholder{color:#9aa5b7}
+  :root[data-theme="light"] #stage,:root[data-theme="light"] .stagebox{background:repeating-conic-gradient(#f8fafd 0% 25%,#eef2f8 0% 50%) 50%/22px 22px}
+  :root[data-theme="light"] #placeholder,:root[data-theme="light"] .stagebox .ph{color:#9aa5b7}
   :root[data-theme="light"] .splitter{background:#e6ebf3}
   :root[data-theme="light"] .splitter::after{background:#c3ccda}
-  :root[data-theme="light"] #codePane{background:#fbfcfe;border-top-color:#e8edf5}
-  :root[data-theme="light"] #codeHead{background:#f1f4fa;border-bottom-color:#e8edf5}
-  :root[data-theme="light"] #codeHead b{color:#1c6b45}
-  :root[data-theme="light"] #code{background:#fbfcfe;color:#1c6b45}
+  :root[data-theme="light"] #codePane,:root[data-theme="light"] .codepane{background:#fbfcfe;border-top-color:#e8edf5}
+  :root[data-theme="light"] #codeHead,:root[data-theme="light"] .codehead{background:#f1f4fa;border-bottom-color:#e8edf5}
+  :root[data-theme="light"] #codeHead b,:root[data-theme="light"] .codehead b{color:#1c6b45}
+  :root[data-theme="light"] #code,:root[data-theme="light"] .codebox{background:#fbfcfe;color:#1c6b45}
   :root[data-theme="light"] #code::selection{background:#cfe0ff}
   :root[data-theme="light"] #buildHint{background:rgba(255,255,255,.9);color:#2b3548}
   :root[data-theme="light"] .spin{border-color:rgba(0,0,0,.15);border-top-color:var(--accent)}
   .dot{width:8px;height:8px;border-radius:50%;background:#555}
   .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
   .dot.bad{background:#ff5c6c}
-  main{flex:1;display:grid;grid-template-columns:minmax(300px,0.85fr) minmax(420px,1.15fr);gap:16px;padding:16px;min-height:0}
+  /* 左侧竖向控制栏（可折叠） */
+  .shell{flex:1;display:flex;min-height:0}
+  #rail{
+    flex:0 0 78px;width:78px;display:flex;flex-direction:column;gap:6px;padding:10px 9px;
+    border-right:1px solid var(--line);background:rgba(9,11,16,.55);overflow:hidden;
+    transition:flex-basis .2s ease,width .2s ease,padding .2s ease,opacity .16s ease;
+  }
+  body.rail-off #rail{flex-basis:0;width:0;padding:10px 0;opacity:0;pointer-events:none}
+  .rail-item{
+    position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 2px;
+    border:1px solid transparent;border-radius:11px;background:transparent;color:var(--dim);
+    font-size:10.5px;line-height:1.25;letter-spacing:.02em;cursor:pointer;transition:.15s all;
+  }
+  .rail-item svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .rail-item span{font-weight:600;text-align:center;white-space:nowrap}
+  .rail-item:hover{color:var(--txt);background:var(--panel2);border-color:var(--line)}
+  .rail-item.on{color:var(--txt);background:var(--panel2);border-color:var(--line);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+  .rail-item.on::before{content:"";position:absolute;left:-9px;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+  .rail-item .dotMini{position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--ok)}
+  #railToggle{
+    display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;
+    border-radius:8px;background:transparent;border:1px solid transparent;color:var(--dim);flex:0 0 auto;
+  }
+  #railToggle:hover{color:var(--txt);background:var(--panel2);border-color:var(--line)}
+  #railToggle svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+
+  main{flex:1;display:flex;padding:16px;min-height:0;min-width:0}
+  .page{flex:1;display:grid;grid-template-columns:minmax(300px,0.85fr) minmax(420px,1.15fr);gap:16px;min-height:0;min-width:0}
   .panel{background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
   .panel h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
   .panel h2 .tag{font-size:11px;color:var(--accent);border:1px solid rgba(91,156,255,.35);border-radius:999px;padding:1px 8px;letter-spacing:0;text-transform:none}
@@ -105,29 +132,29 @@
   /* 右侧 */
   .right-tools{margin-left:auto;display:flex;gap:6px;padding:0}
   .view{flex:1;position:relative;min-height:0;overflow:hidden;display:flex;flex-direction:column}
-  #stagePane{position:relative;flex:1 1 60%;min-height:80px;overflow:hidden}
-  #stage{
+  #stagePane,.stagepane{position:relative;flex:1 1 60%;min-height:80px;overflow:hidden}
+  #stage,.stagebox{
     position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;
     background:repeating-conic-gradient(#0f1219 0% 25%,#12161f 0% 50%) 50%/22px 22px;
   }
-  #stage svg{width:100%;height:100%;max-width:100%;max-height:100%}
-  #placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4b566b;font-size:13px;text-align:center;padding:20px}
+  #stage svg,.stagebox svg{width:100%;height:100%;max-width:100%;max-height:100%}
+  #placeholder,.stagebox .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4b566b;font-size:13px;text-align:center;padding:20px}
   /* 上下分栏的拖拽条 */
   .splitter{flex:0 0 6px;position:relative;cursor:row-resize;background:#0c1017}
   .splitter::after{content:"";position:absolute;left:50%;top:2px;transform:translateX(-50%);width:44px;height:2px;border-radius:2px;background:#2a3343;transition:.15s background}
   .splitter:hover::after,.splitter.drag::after{background:var(--accent)}
-  #codePane{flex:1 1 40%;min-height:70px;display:flex;flex-direction:column;overflow:hidden;background:#0a0d13;border-top:1px solid #171c26}
-  #codeHead{
+  #codePane,.codepane{flex:1 1 40%;min-height:70px;display:flex;flex-direction:column;overflow:hidden;background:#0a0d13;border-top:1px solid #171c26}
+  #codeHead,.codehead{
     display:flex;justify-content:space-between;align-items:center;flex:0 0 auto;
     padding:6px 14px;font-size:11px;letter-spacing:.08em;color:var(--dim);
     background:#0c1017;border-bottom:1px solid #171c26;
   }
-  #codeHead b{color:#9fd0a8;font-weight:600;font-variant-numeric:tabular-nums}
-  #code{
+  #codeHead b,.codehead b{color:#9fd0a8;font-weight:600;font-variant-numeric:tabular-nums}
+  #code,.codebox{
     flex:1;min-height:0;margin:0;padding:12px 16px;overflow:auto;background:#0a0d13;
     font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#9fd0a8;white-space:pre-wrap;word-break:break-all;
   }
-  #code::selection{background:#2b4a76}
+  #code::selection,.codebox::selection{background:#2b4a76}
   .hidden{display:none !important}
   #progress{position:absolute;left:0;top:0;height:2px;background:linear-gradient(90deg,var(--accent),#8f6bff);width:0%;transition:width .2s linear;z-index:3}
   #buildHint{
@@ -150,13 +177,46 @@
   }
   #toast.show{opacity:1;transform:translate(-50%,0)}
   :root[data-theme="light"] #toast{background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(20,30,50,.16)}
-  @media (max-width:860px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
+  @media (max-width:860px){.page{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
+
+  /* ---------- VTracer 页 ---------- */
+  .pgroup{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:9px}
+  .pgroup .ttl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .seg{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:2px}
+  .seg button{padding:5px 10px;font-size:12px;border:0;border-radius:7px;background:transparent;color:var(--dim);flex:1}
+  .seg button:hover{background:transparent;color:var(--txt)}
+  .seg button.on{background:var(--accent);color:#fff;font-weight:600}
+  .seg button:focus{outline:none}
+  .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .presets{display:flex;gap:6px;flex-wrap:wrap}
+  .presets button{padding:5px 12px;font-size:12px;border-radius:999px}
+  .seg.mini{display:inline-flex;padding:1px;border-radius:7px;border-color:transparent;background:transparent}
+  .seg.mini button{padding:2px 7px;font-size:11px;flex:0 0 auto}
+  #vtStage.bgwhite{background:#fff}
+  #vtStage.bgblack{background:#0c0e13}
+  .presets button.on{border-color:var(--accent);color:var(--accent);background:rgba(91,156,255,.1)}
+  #vtDrop{
+    position:relative;border:1.5px dashed #2f3a4d;border-radius:12px;min-height:200px;flex:0 0 auto;
+    display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dim);
+    background:repeating-conic-gradient(#141821 0% 25%,#171c26 0% 50%) 50%/18px 18px;cursor:pointer;transition:.18s
+  }
+  #vtDrop.over{border-color:var(--accent);background:#182234}
+  #vtDrop img{max-width:100%;max-height:240px;border-radius:8px;display:block}
+  #vtDrop .hint{padding:22px}
+  #vtDrop .hint b{color:var(--txt);font-weight:600}
+  :root[data-theme="light"] #vtDrop{border-color:#c7d2e2;background:repeating-conic-gradient(#f3f6fb 0% 25%,#e9eff7 0% 50%) 50%/18px 18px}
+  :root[data-theme="light"] #vtDrop.over{border-color:var(--accent);background:#e9f1ff}
+  :root[data-theme="light"] #rail{background:rgba(255,255,255,.5)}
+  :root[data-theme="light"] .rail-item.on{box-shadow:0 2px 10px rgba(20,30,50,.08)}
 </style>
 </head>
 <body>
 <header>
-  <h1>Unlimited-SVG</h1>
-  <span class="sub">图片 → 可编辑矢量图，逐 token 实时重绘</span>
+  <button id="railToggle" title="折叠 / 展开控制栏（⌘B）" aria-label="折叠控制栏">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <h1 id="appTitle">Unlimited SVG</h1>
+  <span class="sub" id="appSub">图片 → 可编辑矢量图，逐 token 实时重绘</span>
   <div class="pill"><span class="dot" id="dot"></span><span id="statusTxt">检查后端…</span></div>
   <div class="theme" id="themeBar" role="group" aria-label="主题">
     <button data-theme-pref="light">浅色</button>
@@ -165,7 +225,19 @@
   </div>
 </header>
 
+<div class="shell">
+<nav id="rail" aria-label="工具">
+  <button class="rail-item on" data-page="unlimited" title="Unlimited SVG：大模型边想边画">
+    <svg viewBox="0 0 24 24"><path d="M11 3.4l2 5.5 5.6 2-5.6 2-2 5.6-2-5.6-5.6-2 5.6-2 2-5.5z"/><path d="M18.6 16.1l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4z"/></svg>
+    <span>Unlimited<br />SVG</span>
+  </button>
+  <button class="rail-item" data-page="vtracer" title="VTracer：位图即时矢量化">
+    <svg viewBox="0 0 24 24"><path d="M4 18C4 9.7 9.4 6 20 6"/><circle cx="4" cy="18" r="1.9" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.9" fill="currentColor" stroke="none"/><path d="M4 18l5.2-8M20 6l-5.2 8" stroke-dasharray="2 2" stroke-width="1.1"/></svg>
+    <span>VTracer</span>
+  </button>
+</nav>
 <main>
+<div class="page" id="page-unlimited">
   <section class="panel">
     <h2>原图 <span class="tag">左边给我一张图</span></h2>
     <div class="left-body">
@@ -233,7 +305,109 @@
       <span id="footTxt">等待开始</span>
     </div>
   </section>
+</div>
+
+<div class="page hidden" id="page-vtracer">
+  <section class="panel">
+    <h2>源图 <span class="tag">位图 → 矢量</span></h2>
+    <div class="left-body">
+      <div id="vtDrop">
+        <div class="hint" id="vtHint">
+          <b>点击选择</b>、拖入，或直接 Ctrl/⌘+V 粘贴图片<br />
+          <span style="font-size:12px">支持 PNG / JPG / WEBP / BMP，透明区域会保留</span>
+        </div>
+        <img id="vtPreview" class="hidden" alt="源图预览" />
+        <input id="vtFile" type="file" accept="image/*" class="hidden" />
+      </div>
+
+      <div class="btns">
+        <button class="primary" id="vtRun" disabled>转换</button>
+        <button id="vtClear" class="ghost">清空</button>
+        <span class="badge" id="vtAuto">改参数自动重转</span>
+      </div>
+
+      <div class="pgroup">
+        <div class="ttl">预设</div>
+        <div class="presets" id="vtPresets">
+          <button data-preset="photo" class="on" title="渐变多的照片">照片</button>
+          <button data-preset="art" title="扁平插画 / 卡通">插画</button>
+          <button data-preset="logo" title="色块干净的 Logo">Logo</button>
+          <button data-preset="line" title="素描 / 线稿 / 印章">线稿</button>
+        </div>
+      </div>
+
+      <div class="pgroup">
+        <div class="ttl">路径</div>
+        <div class="seg" id="vtMode">
+          <button data-v="spline" class="on">曲线</button>
+          <button data-v="polygon">折线</button>
+        </div>
+        <div class="ttl">聚类</div>
+        <div class="seg" id="vtCluster">
+          <button data-v="color-cluster" class="on">彩色分层</button>
+          <button data-v="binary">二值</button>
+        </div>
+        <div class="ttl">图层</div>
+        <div class="seg" id="vtHier">
+          <button data-v="stacked" class="on">堆叠</button>
+          <button data-v="cutout">镂空</button>
+        </div>
+      </div>
+
+      <div class="pgroup">
+        <div class="ttl">参数</div>
+        <div class="row"><label>斑点过滤</label><input id="vtSpeckle" type="range" min="0" max="24" step="1" value="4" /><span class="val" id="vtSpeckleV">4</span></div>
+        <div class="row"><label>颜色精度</label><input id="vtPrec" type="range" min="1" max="8" step="1" value="6" /><span class="val" id="vtPrecV">6</span></div>
+        <div class="row"><label>色差阈值</label><input id="vtLayer" type="range" min="0" max="64" step="1" value="16" /><span class="val" id="vtLayerV">16</span></div>
+        <div class="row"><label>拐角阈值</label><input id="vtCorner" type="range" min="0" max="180" step="1" value="60" /><span class="val" id="vtCornerV">60</span></div>
+        <div class="row"><label>路径拟合</label><input id="vtLen" type="range" min="0" max="10" step="0.5" value="4" /><span class="val" id="vtLenV">4.0</span></div>
+        <div class="row"><label>坐标精度</label><input id="vtPath" type="range" min="0" max="4" step="1" value="2" /><span class="val" id="vtPathV">2</span></div>
+      </div>
+
+      <div class="stats">
+        <span>用时 <b id="vtT">–</b></span>
+        <span>字符 <b id="vtChars">–</b></span>
+        <span>路径 <b id="vtPaths">–</b></span>
+      </div>
+      <div style="color:#5f6a7d;font-size:12px;line-height:1.6">
+        纯 CPU 光栅追踪，通常 0.05~2 秒出图，不占显存，可以和 Unlimited SVG 同时用。
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>矢量结果 <span class="tag">即时矢量化</span>
+      <div class="right-tools">
+        <div class="seg mini" id="vtBg" title="预览底色：判断透明区域和描边">
+          <button data-bg="check" class="on">棋盘</button>
+          <button data-bg="white">白</button>
+          <button data-bg="black">黑</button>
+        </div>
+        <button id="vtToggleCode" class="ghost" style="padding:5px 10px;font-size:12px">查看源码</button>
+        <button id="vtDl" class="ghost" style="padding:5px 10px;font-size:12px" disabled>下载 SVG</button>
+      </div>
+    </h2>
+    <div class="view">
+      <div id="vtStagePane" class="stagepane">
+        <div class="stagebox" id="vtStage"><div class="ph" id="vtPlaceholder">选一张位图，这里会立刻出现矢量化结果</div></div>
+      </div>
+      <div class="splitter hidden" id="vtSplitter" title="拖动调整上下比例"></div>
+      <div id="vtCodePane" class="codepane hidden">
+        <div id="vtCodeHead" class="codehead">
+          <span>SVG 源码</span>
+          <span><b id="vtCodeLen">0</b> 字符</span>
+        </div>
+        <pre id="vtCode" class="codebox"></pre>
+      </div>
+    </div>
+    <div class="footerbar">
+      <span class="spin" id="vtSpin"></span>
+      <span id="vtFoot">等待选择图片</span>
+    </div>
+  </section>
+</div>
 </main>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -301,13 +475,13 @@ file.addEventListener("change", (e) => {
 drop.addEventListener("drop", e => loadFile(e.dataTransfer.files[0]));
 // 拖到窗口任意位置也接住，避免浏览器直接导航到图片
 ["dragover","drop"].forEach(ev => document.addEventListener(ev, e => {
-  if (e.target.closest("#drop")) return;
+  if (e.target.closest("#drop") || e.target.closest("#vtDrop")) return;
   e.preventDefault();
-  if (ev === "drop") loadFile(e.dataTransfer.files[0]);
+  if (ev === "drop") routeFile(e.dataTransfer.files[0]);
 }));
 document.addEventListener("paste", e => {
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
-  if (item) loadFile(item.getAsFile());
+  if (item) routeFile(item.getAsFile());
 });
 
 temp.addEventListener("input", () => tempVal.textContent = (+temp.value).toFixed(2));
@@ -464,7 +638,7 @@ stopBtn.addEventListener("click", () => controller?.abort());
 clearBtn.addEventListener("click", () => { controller?.abort(); resetView(); });
 
 /* 上下分栏：默认预览+源码同时可见，可拖拽，也可一键收起源码只看画 */
-const codePane = $("codePane"), splitter = $("splitter"), view = document.querySelector(".view");
+const codePane = $("codePane"), splitter = $("splitter"), view = $("stagePane").parentElement;
 let codeOn = true;
 $("toggleCode").addEventListener("click", () => {
   codeOn = !codeOn;
@@ -521,8 +695,8 @@ function svgFileName() {
   return "unlimited-svg-" + Date.now() + ".svg";
 }
 
-async function saveSvg(svg) {
-  const name = svgFileName();
+async function saveSvg(svg, filename) {
+  const name = filename || svgFileName();
   // 桌面外壳（WKWebView）里改用原生保存面板：blob + a[download] 在 WKWebView 里会被静默忽略
   const bridge = window.webkit?.messageHandlers?.saveSVG;
   if (bridge) { bridge.postMessage({ name, data: svg }); return; }
@@ -545,6 +719,256 @@ $("dl").addEventListener("click", () => {
   if (!svg) { toast("还没有完整的 SVG"); return; }
   saveSvg(svg);
 });
+
+/* ---------- 左侧控制栏 / 两个页面 ---------- */
+const PAGE_META = {
+  unlimited: ["Unlimited SVG", "图片 → 可编辑矢量图，逐 token 实时重绘"],
+  vtracer:   ["VTracer", "位图即时矢量化，几十毫秒出可编辑 SVG"],
+};
+const railItems = [...$("rail").querySelectorAll(".rail-item")];
+let activePage = "unlimited";
+
+function setRail(off) {
+  document.body.classList.toggle("rail-off", off);
+  try { localStorage.setItem("svg-rail", off ? "0" : "1"); } catch (e) {}
+}
+$("railToggle").addEventListener("click", () => setRail(!document.body.classList.contains("rail-off")));
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+    e.preventDefault();
+    setRail(!document.body.classList.contains("rail-off"));
+  }
+});
+
+function setPage(name) {
+  activePage = name;
+  railItems.forEach(b => b.classList.toggle("on", b.dataset.page === name));
+  $("page-unlimited").classList.toggle("hidden", name !== "unlimited");
+  $("page-vtracer").classList.toggle("hidden", name !== "vtracer");
+  const m = PAGE_META[name] || PAGE_META.unlimited;
+  $("appTitle").textContent = m[0];
+  $("appSub").textContent = m[1];
+  try { localStorage.setItem("svg-page", name); } catch (e) {}
+}
+railItems.forEach(b => b.addEventListener("click", () => setPage(b.dataset.page)));
+
+/* 拖拽/粘贴落到当前页面 */
+function routeFile(f) {
+  if (!f) return;
+  if (activePage === "vtracer") vtLoad(f); else loadFile(f);
+}
+
+/* ---------- VTracer 页 ---------- */
+const vtDrop = $("vtDrop"), vtFileInput = $("vtFile"), vtPreview = $("vtPreview"), vtHint = $("vtHint");
+const vtStage = $("vtStage"), vtCodePane = $("vtCodePane"), vtSplitter = $("vtSplitter"), vtCode = $("vtCode");
+const vtState = { file: null, raw: "", debounce: 0 };
+
+function vtLoad(f) {
+  if (!f || !String(f.type || "").startsWith("image/")) { if (f) toast("只能选图片文件"); return; }
+  vtState.file = f;
+  vtPreview.src = URL.createObjectURL(f);
+  vtPreview.classList.remove("hidden");
+  vtHint.classList.add("hidden");
+  $("vtRun").disabled = false;
+  vtConvert();
+}
+
+function segVal(id) { const b = $(id).querySelector("button.on"); return b ? b.dataset.v : ""; }
+function setSeg(id, v) {
+  $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+}
+function segBind(id) {
+  $(id).querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    setSeg(id, b.dataset.v);
+    markCustom();
+    vtSchedule();
+  }));
+}
+function markCustom() { document.querySelectorAll("#vtPresets button").forEach(b => b.classList.remove("on")); }
+
+const VT_RANGES = [
+  ["vtSpeckle", "vtSpeckleV"], ["vtPrec", "vtPrecV"], ["vtLayer", "vtLayerV"],
+  ["vtCorner", "vtCornerV"], ["vtLen", "vtLenV"], ["vtPath", "vtPathV"],
+];
+function syncLabels() {
+  VT_RANGES.forEach(([id, out]) => {
+    const v = +$(id).value;
+    $(out).textContent = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  });
+}
+VT_RANGES.forEach(([id]) => {
+  $(id).addEventListener("input", () => { syncLabels(); markCustom(); vtSchedule(); });
+});
+
+function vtParams() {
+  return {
+    mode: segVal("vtMode") || "spline",
+    clustering: segVal("vtCluster") || "color-cluster",
+    hierarchical: segVal("vtHier") || "stacked",
+    filter_speckle: +$("vtSpeckle").value,
+    color_precision: +$("vtPrec").value,
+    layer_difference: +$("vtLayer").value,
+    corner_threshold: +$("vtCorner").value,
+    length_threshold: +$("vtLen").value,
+    path_precision: +$("vtPath").value,
+  };
+}
+
+function vtSchedule() {
+  if (!vtState.file) return;
+  clearTimeout(vtState.debounce);
+  vtState.debounce = setTimeout(vtConvert, 260);
+}
+
+async function vtConvert() {
+  if (!vtState.file) return;
+  clearTimeout(vtState.debounce);
+  const started = performance.now();
+  $("vtSpin").classList.add("on");
+  $("vtFoot").textContent = "转换中…";
+  $("vtRun").disabled = true;
+  const fd = new FormData();
+  fd.append("image", vtState.file);
+  const p = vtParams();
+  Object.keys(p).forEach(k => fd.append(k, p[k]));
+  try {
+    const r = await fetch("/api/vtracer", { method: "POST", body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.detail || ("HTTP " + r.status));
+    vtState.raw = j.svg;
+    vtRender();
+    vtCode.textContent = j.svg;
+    $("vtCodeLen").textContent = j.svg.length;
+    $("vtChars").textContent = j.svg.length.toLocaleString();
+    $("vtPaths").textContent = (j.svg.match(/<path\b/g) || []).length;
+    $("vtT").textContent = ((performance.now() - started) / 1000).toFixed(2) + "s";
+    $("vtDl").disabled = false;
+    $("vtFoot").textContent = `完成 · ${j.bytes.toLocaleString()} 字节 · 后端 ${(j.elapsed * 1000).toFixed(0)} ms`;
+  } catch (e) {
+    $("vtFoot").textContent = "转换失败：" + e.message;
+    toast("VTracer 失败：" + e.message);
+  } finally {
+    $("vtSpin").classList.remove("on");
+    $("vtRun").disabled = !vtState.file;
+  }
+}
+
+function vtRender() {
+  if (!vtState.raw) return;
+  vtStage.innerHTML = vtState.raw;
+  const el = vtStage.querySelector("svg");
+  if (el) {
+    el.style.width = "100%"; el.style.height = "100%";
+    el.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  }
+  const ph = $("vtPlaceholder");
+  if (ph) ph.classList.add("hidden");
+}
+
+const VT_PRESETS = {
+  photo: { mode: "spline", clustering: "color-cluster", hierarchical: "stacked", filter_speckle: 4, color_precision: 6, layer_difference: 16, corner_threshold: 60, length_threshold: 4, path_precision: 2 },
+  art:   { mode: "spline", clustering: "color-cluster", hierarchical: "stacked", filter_speckle: 10, color_precision: 6, layer_difference: 24, corner_threshold: 70, length_threshold: 3, path_precision: 2 },
+  logo:  { mode: "polygon", clustering: "color-cluster", hierarchical: "cutout", filter_speckle: 2, color_precision: 8, layer_difference: 8, corner_threshold: 45, length_threshold: 1.5, path_precision: 3 },
+  line:  { mode: "polygon", clustering: "binary", hierarchical: "stacked", filter_speckle: 2, color_precision: 8, layer_difference: 16, corner_threshold: 60, length_threshold: 2, path_precision: 2 },
+};
+$("vtPresets").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  const p = VT_PRESETS[b.dataset.preset];
+  if (!p) return;
+  setSeg("vtMode", p.mode); setSeg("vtCluster", p.clustering); setSeg("vtHier", p.hierarchical);
+  $("vtSpeckle").value = p.filter_speckle;
+  $("vtPrec").value = p.color_precision;
+  $("vtLayer").value = p.layer_difference;
+  $("vtCorner").value = p.corner_threshold;
+  $("vtLen").value = p.length_threshold;
+  $("vtPath").value = p.path_precision;
+  syncLabels();
+  document.querySelectorAll("#vtPresets button").forEach(x => x.classList.toggle("on", x === b));
+  vtSchedule();
+}));
+
+["vtMode", "vtCluster", "vtHier"].forEach(segBind);
+syncLabels();
+
+$("vtRun").addEventListener("click", vtConvert);
+$("vtClear").addEventListener("click", () => {
+  vtState.file = null; vtState.raw = "";
+  clearTimeout(vtState.debounce);
+  vtPreview.classList.add("hidden"); vtPreview.removeAttribute("src");
+  vtHint.classList.remove("hidden");
+  vtStage.innerHTML = '<div class="ph" id="vtPlaceholder">选一张位图，这里会立刻出现矢量化结果</div>';
+  vtCode.textContent = ""; $("vtCodeLen").textContent = "0";
+  $("vtDl").disabled = true; $("vtRun").disabled = true;
+  $("vtT").textContent = "–"; $("vtChars").textContent = "–"; $("vtPaths").textContent = "–";
+  $("vtFoot").textContent = "等待选择图片";
+});
+
+vtDrop.addEventListener("click", (e) => {
+  if (e.target === vtFileInput) return;
+  vtFileInput.click();
+});
+vtFileInput.addEventListener("change", (e) => {
+  vtLoad(e.target.files[0]);
+  vtFileInput.value = "";
+});
+["dragenter", "dragover"].forEach(ev => vtDrop.addEventListener(ev, e => { e.preventDefault(); vtDrop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => vtDrop.addEventListener(ev, e => { e.preventDefault(); vtDrop.classList.remove("over"); }));
+vtDrop.addEventListener("drop", e => vtLoad(e.dataTransfer.files[0]));
+
+/* 源码区显隐 + 拖拽分栏（VTracer） */
+function bindSplitter(sp, stagePane, codePane) {
+  let drag = false;
+  const apply = (r) => {
+    r = Math.min(0.85, Math.max(0.15, r));
+    stagePane.style.flex = `1 1 ${r * 100}%`;
+    codePane.style.flex = `1 1 ${(1 - r) * 100}%`;
+  };
+  sp.addEventListener("mousedown", (e) => {
+    drag = true; sp.classList.add("drag");
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
+    e.preventDefault();
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!drag) return;
+    const box = codePane.parentElement.getBoundingClientRect();
+    apply((e.clientY - box.top) / box.height);
+  });
+  window.addEventListener("mouseup", () => {
+    if (!drag) return;
+    drag = false; sp.classList.remove("drag");
+    document.body.style.cursor = ""; document.body.style.userSelect = "";
+  });
+}
+bindSplitter(vtSplitter, $("vtStagePane"), vtCodePane);
+
+let vtCodeOn = false;
+$("vtToggleCode").addEventListener("click", () => {
+  vtCodeOn = !vtCodeOn;
+  vtCodePane.classList.toggle("hidden", !vtCodeOn);
+  vtSplitter.classList.toggle("hidden", !vtCodeOn);
+  $("vtToggleCode").textContent = vtCodeOn ? "收起源码" : "查看源码";
+});
+
+function vtSvgName() {
+  const src = vtState.file?.name || "";
+  let base = src.replace(/\.[^./\\]+$/, "").trim();
+  base = base.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  return base ? base + ".svg" : "vtracer-" + Date.now() + ".svg";
+}
+$("vtBg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  $("vtBg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  vtStage.classList.toggle("bgwhite", b.dataset.bg === "white");
+  vtStage.classList.toggle("bgblack", b.dataset.bg === "black");
+}));
+
+$("vtDl").addEventListener("click", () => {
+  if (!vtState.raw) { toast("还没有生成结果"); return; }
+  saveSvg(vtState.raw, vtSvgName());
+});
+
+/* 初始化：恢复上次的页面与折叠状态 */
+setRail((() => { try { return localStorage.getItem("svg-rail") === "0"; } catch (e) { return false; } })());
+setPage((() => { try { const p = localStorage.getItem("svg-page"); return PAGE_META[p] ? p : "unlimited"; } catch (e) { return "unlimited"; } })());
 
 // 外壳保存完成后回调（NSSavePanel 取消/成功）
 window.__svgSaved = (p) => toast("已保存：" + p);

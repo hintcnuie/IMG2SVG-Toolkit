@@ -24,7 +24,7 @@ fi
 PY="$(conda run -n "$ENV_NAME" python -c 'import sys;print(sys.executable)')"
 echo "   使用解释器：$PY"
 "$PY" -m pip install -q --upgrade pip
-"$PY" -m pip install -q fastapi "uvicorn[standard]" httpx pillow python-multipart \
+"$PY" -m pip install -q fastapi "uvicorn[standard]" httpx pillow python-multipart vtracer \
   -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 echo "== 2/4 下载模型（约 2.9 GB）"

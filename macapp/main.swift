@@ -338,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                          启动超时。常见原因：<br>
                          ① 系统未允许访问「文稿」文件夹 —— 到 系统设置 → 隐私与安全性 → 完全磁盘访问权限 里加上 IMG2SVG.app；<br>
                          ② 引擎/模型未安装 —— 在项目目录执行 bash scripts/setup.sh；<br>
-                         ③ 端口被占 —— lsof -iTCP:8000 -iTCP:8080
+                         ③ 端口被占 —— lsof -iTCP:8000 -iTCP:8081
                        </div>`);
                     """)
                 }

@@ -1,14 +1,18 @@
 """
-Unlimited-SVG 流式演示后端。
+IMG2SVG Toolkit 后端：Unlimited SVG（大模型流式）+ VTracer（光栅追踪）。
+
+Unlimited-SVG 部分：
 
 职责：
 1. 接收网页上传的图片，按官方要求做成 2048x2048 灰底方图（透明合成白底）；
 2. 以 data URI 形式转发给本地 llama-server（带 mmproj 视觉塔）；
 3. 把 llama-server 的 SSE 增量原样转成浏览器可读的事件流，实现"边生成边画"。
 
-只依赖本地 llama-server，不做任何联网调用。
+VTracer 部分为纯 CPU 的位图→矢量追踪，不依赖 llama-server。
+全部本地运行，不做任何联网调用。
 """
 
+import asyncio
 import base64
 import io
 import json
@@ -22,11 +26,21 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
-LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8080")
+try:  # VTracer 是可选项：没装也不影响 Unlimited SVG 页
+    import vtracer as _vtracer
+
+    VTRACER_VERSION = getattr(_vtracer, "__version__", "unknown")
+    VTRACER_OK = True
+except Exception:  # noqa: BLE001
+    _vtracer = None
+    VTRACER_VERSION = None
+    VTRACER_OK = False
+
+LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8081")
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 
-app = FastAPI(title="Unlimited-SVG Live Demo")
+app = FastAPI(title="IMG2SVG Toolkit")
 
 
 def prepare_image(raw: bytes) -> bytes:
@@ -64,9 +78,19 @@ async def health():
                 body = r.json()
             except Exception:
                 pass
-        return {"ok": ok, "llama": body, "url": LLAMA_URL}
+        return {
+            "ok": ok,
+            "llama": body,
+            "url": LLAMA_URL,
+            "vtracer": {"ok": VTRACER_OK, "version": VTRACER_VERSION},
+        }
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc), "url": LLAMA_URL}
+        return {
+            "ok": False,
+            "error": str(exc),
+            "url": LLAMA_URL,
+            "vtracer": {"ok": VTRACER_OK, "version": VTRACER_VERSION},
+        }
 
 
 @app.post("/api/generate")
@@ -164,6 +188,89 @@ async def generate(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# ---------------- VTracer ----------------
+
+VT_MODES = {"spline", "polygon"}
+VT_CLUSTER = {"color-cluster", "binary"}
+VT_HIER = {"stacked", "cutout"}
+
+
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def _prep_for_vtracer(raw: bytes, max_side: int = 2400) -> bytes:
+    """统一成 RGBA PNG：保留透明、校正 EXIF、限制边长（超大图追踪会明显变慢）。"""
+    img = Image.open(io.BytesIO(raw))
+    img = ImageOps.exif_transpose(img)
+    if img.mode != "RGBA":
+        img = img.convert("RGBA")
+    w, h = img.size
+    if max(w, h) > max_side:
+        scale = max_side / max(w, h)
+        img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _vt_run(png: bytes, cfg) -> str:
+    out = _vtracer.convert_bytes(png, cfg)
+    return out if isinstance(out, str) else out.decode("utf-8", "ignore")
+
+
+@app.post("/api/vtracer")
+async def vtracer_convert(
+    image: UploadFile = File(...),
+    mode: str = Form("spline"),
+    clustering: str = Form("color-cluster"),
+    hierarchical: str = Form("stacked"),
+    filter_speckle: int = Form(4),
+    color_precision: int = Form(6),
+    layer_difference: int = Form(16),
+    corner_threshold: int = Form(60),
+    length_threshold: float = Form(4.0),
+    path_precision: int = Form(2),
+):
+    """位图 -> SVG（VTracer，纯 CPU，通常几十毫秒）。"""
+    if not VTRACER_OK:
+        raise HTTPException(status_code=503, detail="VTracer 未安装：pip install vtracer")
+
+    raw = await image.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="空文件")
+    try:
+        png = _prep_for_vtracer(raw)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"图片解析失败: {exc}") from exc
+
+    cfg = _vtracer.Config(
+        mode=mode if mode in VT_MODES else "spline",
+        clustering=clustering if clustering in VT_CLUSTER else "color-cluster",
+        hierarchical=hierarchical if hierarchical in VT_HIER else "stacked",
+        filter_speckle=int(_clamp(filter_speckle, 0, 64)),
+        color_precision=int(_clamp(color_precision, 1, 8)),
+        layer_difference=int(_clamp(layer_difference, 0, 128)),
+        corner_threshold=int(_clamp(corner_threshold, 0, 180)),
+        length_threshold=float(_clamp(length_threshold, 0.0, 20.0)),
+        path_precision=int(_clamp(path_precision, 0, 8)),
+    )
+
+    t0 = time.time()
+    try:
+        svg = await asyncio.to_thread(_vt_run, png, cfg)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"VTracer 转换失败: {exc}") from exc
+
+    return {
+        "ok": True,
+        "svg": svg,
+        "elapsed": round(time.time() - t0, 3),
+        "bytes": len(svg.encode("utf-8")),
+        "version": VTRACER_VERSION,
+    }
 
 
 @app.get("/")

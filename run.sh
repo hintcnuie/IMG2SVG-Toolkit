@@ -26,7 +26,7 @@ if [ -z "${PY:-}" ]; then
 fi
 PY="${PY:-$(command -v python3)}"
 
-LLAMA_PORT="${LLAMA_PORT:-8080}"
+LLAMA_PORT="${LLAMA_PORT:-8081}"   # 8080 常被其它本地服务（如 TTS Gateway）占用，默认改用 8081
 WEB_PORT="${WEB_PORT:-8000}"
 # 默认只监听本机；要手机/平板访问就 HOST=0.0.0.0 ./run.sh
 HOST="${HOST:-127.0.0.1}"

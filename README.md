@@ -35,7 +35,7 @@ Unlimited-SVG 本身只给了两个 Python 推理脚本（`infer_hf.py` / `infer
    │    · 转成 data URI，带提示词 " SVG:" 发给 llama-server（stream=true）
    │    · 把每个增量 token 包成 SSE 事件转发回浏览器
    │
-   ├─ llama-server（patched llama.cpp，:8080）
+   ├─ llama-server（patched llama.cpp，:8081）
    │    · mmproj 视觉塔把 2048² 图压成 1024 个视觉 token
    │    · 3.3B MoE 解码器（每 token 激活约 0.5B）流式输出 SVG
    │
@@ -95,7 +95,7 @@ bash scripts/setup.sh      # 建 conda 环境 → 下模型 → 编译 llama.cpp
 ```bash
 conda create -y -n unlimited-svg python=3.12
 conda activate unlimited-svg
-pip install fastapi "uvicorn[standard]" httpx pillow python-multipart
+pip install fastapi "uvicorn[standard]" httpx pillow python-multipart vtracer
 ```
 
 > 国内如果 `conda create` 报 `CondaToSNonInteractiveError`，改用 conda-forge 镜像：
@@ -149,7 +149,7 @@ cd ..
 HOST=0.0.0.0 ./run.sh       # 手机/平板同局域网可访问，会打印本机 IP
 ```
 
-`run.sh` 会先起 `llama-server`（:8080，等 `/health` 就绪）再起网页（:8000），Ctrl+C 一起退出。
+`run.sh` 会先起 `llama-server`（:8081，等 `/health` 就绪）再起网页（:8000），Ctrl+C 一起退出。
 日志：`logs/llama-server.log`、`logs/web.log`。
 
 可用环境变量：
@@ -162,6 +162,33 @@ HOST=0.0.0.0 ./run.sh       # 手机/平板同局域网可访问，会打印本�
 | `HOST` | `127.0.0.1` | 监听地址 |
 | `PY` / `LLAMA_DIR` | 自动探测 | 自定义 Python 或引擎路径 |
 | `MM_EXTRA` | 空 | 视觉塔异常时用 `--no-mmproj-offload` 把投影器留在 CPU |
+
+## 两个工作区（左侧控制栏）
+
+界面左边是一条窄栏，两件事都能干，`⌘B` 或顶部左上角的按钮可折叠/展开（折叠后右侧全宽，状态会记住）：
+
+| 工具 | 干什么 | 耗时 | 吃显卡吗 |
+| --- | --- | --- | --- |
+| **Unlimited SVG** | 大模型逐 token“想”出一张分层可编辑 SVG，右边边生成边画 | 视觉编码 10~15s，之后 ~105 tok/s | 吃，Metal 99 层 |
+| **VTracer** | [VTracer](https://github.com/visioncortex/vtracer) 光栅追踪，把位图直接描成路径 | 0.03~2s | 不吃，纯 CPU |
+
+![VTracer 页：左边参数，右边预览与源码](docs/ui-vtracer.png)
+
+VTracer 页左侧选图后自动转换，改任何参数会在 260ms 防抖后自动重转：
+
+- **预设**：照片 / 插画 / Logo / 线稿，一键套一组参数
+- **路径**：曲线（spline，圆润）｜折线（polygon，几何、更小）
+- **聚类**：彩色分层（color-cluster）｜二值（binary，线稿、印章、单色 Logo）
+- **图层**：堆叠（stacked）｜镂空（cutout，挖洞更省节点）
+- **参数**：斑点过滤、颜色精度、色差阈值、拐角阈值、路径拟合、坐标精度
+
+后端接口：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/vtracer \
+  -F "image=@samples/sample-logo.png" -F "mode=polygon" -F "clustering=binary" \
+  -F "filter_speckle=2" | python -c "import json,sys;print(json.load(sys.stdin)['bytes'],'bytes')"
+```
 
 ## 使用方法
 
@@ -248,7 +275,7 @@ DMG 文件名带打包时间戳（`版本-年月日-时分-架构`），`CFBundl
 |---|---|
 | `unknown projector type: unlimitedsvg` | llama.cpp 没打补丁，或 commit 不对；按上面第 3 步重来 |
 | `Unknown CMake command "ggml_get_flags"` | 源码不完整（常见于从别的机器拷源码漏了 `ggml/`）；重新下完整 tarball |
-| `couldn't bind HTTP server socket 127.0.0.1:8080` | 上次的进程没退干净：`pkill -f llama-server; pkill -f uvicorn` |
+| `couldn't bind HTTP server socket 127.0.0.1:8081` | 上次的进程没退干净：`pkill -f llama-server; pkill -f uvicorn`；若 8081 也被占，用 `LLAMA_PORT=xxxx ./run.sh` 换端口 |
 | 慢到 15 tok/s 左右 | 在 Apple Silicon 上跑了 x86_64 二进制（Rosetta）；重新原生编译 |
 | 首字等了一分钟以上 | 纯 CPU 上视觉编码就是慢；换 Metal 或降分辨率都不可行（位置表固定 2048²） |
 | 输出一直重复描边 | 提高温度（0.5~0.8），或降低 `max_tokens` 止损 |
