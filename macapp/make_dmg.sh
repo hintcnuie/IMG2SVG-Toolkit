@@ -9,12 +9,14 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$HERE
 ARCH="$(uname -m)"
 DIST="$HERE/dist"
 STAGE="$DIST/stage"
-STAMP="$(date +%Y%m%d-%H%M)"
-OUT="$DIST/IMG2SVG-Toolkit-$VERSION-$STAMP-$ARCH.dmg"
 
 echo "[dmg] 先确保 .app 是最新的"
 bash "$HERE/build_app.sh" >/dev/null
-BUILD_STAMP="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$HERE/IMG2SVG.app/Contents/Info.plist" 2>/dev/null || echo "$STAMP")"
+
+# 文件名里的时间戳取自 .app 里真正写进去的构建号，保证 DMG 名与包内版本一致
+BUILD_STAMP="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$HERE/IMG2SVG.app/Contents/Info.plist" 2>/dev/null || date +%Y%m%d.%H%M)"
+STAMP="$(printf '%s' "$BUILD_STAMP" | tr '.' '-')"
+OUT="$DIST/IMG2SVG-Toolkit-$VERSION-$STAMP-$ARCH.dmg"
 
 rm -rf "$STAGE" "$OUT"
 mkdir -p "$STAGE"

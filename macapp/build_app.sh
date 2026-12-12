@@ -22,6 +22,11 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" \
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 printf '%s' "$ROOT" > "$APP/Contents/Resources/home.txt"    # 记住项目路径
 
+# 应用图标（icon/AppIcon.svg 是矢量源，AppIcon.icns 是编译产物）
+if [ -f "$HERE/AppIcon.icns" ]; then
+  cp "$HERE/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
+
 # 把构建时间写进 CFBundleVersion，方便在「关于」和 Finder 里区分包是哪天打的
 BUILD_STAMP="$(date +%Y%m%d.%H%M)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_STAMP" "$APP/Contents/Info.plist" 2>/dev/null || true

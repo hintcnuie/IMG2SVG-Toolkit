@@ -64,7 +64,9 @@ IMG2SVG-Toolkit/
 │   └── llama.cpp-unlimited-svg.patch
 ├── macapp/                     # macOS 菜单栏外壳（Swift + WKWebView，无第三方依赖）
 │   ├── main.swift              # 单例判定、托盘图标、原生窗口、启停后端
-│   ├── Info.plist              # LSUIElement=true（不占 Dock）
+│   ├── Info.plist              # LSUIElement=true（不占 Dock）、CFBundleIconFile
+│   ├── AppIcon.icns            # 应用图标（由 icon/AppIcon.svg 渲染而来）
+│   ├── icon/AppIcon.svg        # 图标矢量源（改图标只改这个再重渲染）
 │   ├── build_app.sh            # 打包成可双击的 IMG2SVG.app
 │   └── make_dmg.sh             # 打包成可分发的 DMG（内含「应用程序」快捷方式）
 ├── samples/                    # 测试图
@@ -196,7 +198,7 @@ DMG 打开后把 `IMG2SVG.app` 拖进「应用程序」即可；首次运行提�
 
 DMG 文件名带打包时间戳（`版本-年月日-时分-架构`），`CFBundleVersion` 也会被写成 `年月日.时分`，所以每次重打的包都能一眼区分新旧，不会互相覆盖。
 
-打包产物是 `macapp/IMG2SVG.app`（约 140 KB，ad-hoc 签名，仅本机可用，不入库）。
+打包产物是 `macapp/IMG2SVG.app`（ad-hoc 签名，仅本机可用，不入库）。应用图标定义在 `macapp/icon/AppIcon.svg`，渲染并编译成 `macapp/AppIcon.icns` 后由 `build_app.sh` 拷进 `Contents/Resources`，`Info.plist` 通过 `CFBundleIconFile=AppIcon` 引用。
 
 行为说明：
 
