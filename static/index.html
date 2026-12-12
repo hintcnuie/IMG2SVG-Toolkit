@@ -175,6 +175,29 @@
     backdrop-filter:blur(6px);user-select:text;cursor:default;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
   :root[data-theme="light"] #verBadge{color:rgba(95,106,123,.78);background:rgba(255,255,255,.62);border-color:rgba(150,160,180,.28)}
+
+  /* VTracer 查看工具栏 + 可缩放画布 */
+  .vtbar{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel2);flex-wrap:wrap}
+  .vtbar .zoomit{color:var(--dim);font-size:11px;margin-left:auto}
+  .colorgrp{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--dim)}
+  .colorgrp input[type=color]{
+    width:26px;height:22px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;cursor:pointer;
+  }
+  .colorgrp input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+  .colorgrp input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
+  .swatches{display:flex;gap:5px}
+  .swatches button{
+    width:16px;height:16px;padding:0;border-radius:50%;background:var(--c);
+    border:1px solid rgba(255,255,255,.25);box-shadow:0 0 0 1px rgba(0,0,0,.18) inset;cursor:pointer;
+  }
+  .swatches button:hover{transform:scale(1.15);background:var(--c)}
+  :root[data-theme="light"] .swatches button{background:var(--c)}
+  :root[data-theme="light"] .swatches button:hover{background:var(--c)}
+  .swatches button.on{box-shadow:0 0 0 2px var(--accent)}
+  #vtStage{padding:0;overflow:hidden;cursor:default}
+  #vtStage.hasart{cursor:grab}
+  #vtStage.hasart.grabbing{cursor:grabbing}
+  #vtStage svg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;max-height:none;pointer-events:none}
   /* 轻提示 */
   #toast{
     position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);z-index:99;
@@ -395,6 +418,27 @@
         <button id="vtDl" class="ghost" style="padding:5px 10px;font-size:12px" disabled>下载 SVG</button>
       </div>
     </h2>
+    <div class="vtbar">
+      <div class="seg mini" id="vtZoom">
+        <button data-zoom="out" title="缩小">−</button>
+        <button data-zoom="pct" id="vtZoomPct" title="点击回到 100%">100%</button>
+        <button data-zoom="in" title="放大">+</button>
+        <button data-zoom="fit" title="适合窗口（双击画布同效）">适合</button>
+      </div>
+      <div class="colorgrp hidden" id="vtColorBox" title="整张图只有一个填充色时，可以改主体颜色">
+        <span>主体色</span>
+        <input type="color" id="vtColor" value="#000000" />
+        <div class="swatches" id="vtSwatches">
+          <button data-c="#000000" style="--c:#000000" title="黑"></button>
+          <button data-c="#1f2937" style="--c:#1f2937" title="深灰"></button>
+          <button data-c="#e11d48" style="--c:#e11d48" title="红"></button>
+          <button data-c="#2563eb" style="--c:#2563eb" title="蓝"></button>
+          <button data-c="#0f9d8a" style="--c:#0f9d8a" title="青绿"></button>
+          <button data-c="#f59e0b" style="--c:#f59e0b" title="橙"></button>
+        </div>
+      </div>
+      <span class="zoomit" id="vtZoomTip">滚轮缩放 · 拖动平移 · 双击复位</span>
+    </div>
     <div class="view">
       <div id="vtStagePane" class="stagepane">
         <div class="stagebox" id="vtStage"><div class="ph" id="vtPlaceholder">选一张位图，这里会立刻出现矢量化结果</div></div>
@@ -783,7 +827,7 @@ function routeFile(f) {
 /* ---------- VTracer 页 ---------- */
 const vtDrop = $("vtDrop"), vtFileInput = $("vtFile"), vtPreview = $("vtPreview"), vtHint = $("vtHint");
 const vtStage = $("vtStage"), vtCodePane = $("vtCodePane"), vtSplitter = $("vtSplitter"), vtCode = $("vtCode");
-const vtState = { file: null, raw: "", debounce: 0 };
+const vtState = { file: null, raw: "", debounce: 0, ink: null, color: null };
 
 function vtLoad(f) {
   if (!f || !String(f.type || "").startsWith("image/")) { if (f) toast("只能选图片文件"); return; }
@@ -858,6 +902,9 @@ async function vtConvert() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.detail || ("HTTP " + r.status));
     vtState.raw = j.svg;
+    vtState.ink = vtAnalyzeInk(j.svg);
+    vtState.color = null;
+    vtView.userZoom = false;
     vtRender();
     vtCode.textContent = j.svg;
     $("vtCodeLen").textContent = j.svg.length;
@@ -880,11 +927,23 @@ function vtRender() {
   vtStage.innerHTML = vtState.raw;
   const el = vtStage.querySelector("svg");
   if (el) {
-    el.style.width = "100%"; el.style.height = "100%";
-    el.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    // 用原始像素尺寸排版，缩放交给 CSS transform，才能做“1:1 / 放大 / 平移”
+    const vb = el.viewBox && el.viewBox.baseVal;
+    let w = parseFloat(el.getAttribute("width"));
+    let h = parseFloat(el.getAttribute("height"));
+    if (!w || !h) { if (vb && vb.width && vb.height) { w = vb.width; h = vb.height; } }
+    vtView.natW = w || 1024;
+    vtView.natH = h || 1024;
+    el.setAttribute("preserveAspectRatio", "xMinYMin meet");
+    el.style.width = vtView.natW + "px";
+    el.style.height = vtView.natH + "px";
+    vtApplyColorDom();
+    vtFit();
+    vtStage.classList.add("hasart");
   }
   const ph = $("vtPlaceholder");
   if (ph) ph.classList.add("hidden");
+  vtSyncColorUI();
 }
 
 const VT_PRESETS = {
@@ -913,11 +972,15 @@ syncLabels();
 
 $("vtRun").addEventListener("click", vtConvert);
 $("vtClear").addEventListener("click", () => {
-  vtState.file = null; vtState.raw = "";
+  vtState.file = null; vtState.raw = ""; vtState.ink = null; vtState.color = null;
   clearTimeout(vtState.debounce);
   vtPreview.classList.add("hidden"); vtPreview.removeAttribute("src");
   vtHint.classList.remove("hidden");
   vtStage.innerHTML = '<div class="ph" id="vtPlaceholder">选一张位图，这里会立刻出现矢量化结果</div>';
+  vtStage.classList.remove("hasart");
+  vtView.userZoom = false;
+  $("vtZoomPct").textContent = "100%";
+  $("vtColorBox").classList.add("hidden");
   vtCode.textContent = ""; $("vtCodeLen").textContent = "0";
   $("vtDl").disabled = true; $("vtRun").disabled = true;
   $("vtT").textContent = "–"; $("vtChars").textContent = "–"; $("vtPaths").textContent = "–";
@@ -935,6 +998,223 @@ vtFileInput.addEventListener("change", (e) => {
 ["dragenter", "dragover"].forEach(ev => vtDrop.addEventListener(ev, e => { e.preventDefault(); vtDrop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => vtDrop.addEventListener(ev, e => { e.preventDefault(); vtDrop.classList.remove("over"); }));
 vtDrop.addEventListener("drop", e => vtLoad(e.dataTransfer.files[0]));
+
+
+/* ---------- 矢量查看器：缩放 / 平移 / 单色改主体色 ---------- */
+const vtView = { scale: 1, x: 0, y: 0, natW: 1024, natH: 1024, userZoom: false };
+
+function vtHasSvg() { return !!vtStage.querySelector("svg"); }
+
+function vtApply() {
+  const el = vtStage.querySelector("svg");
+  if (!el) return;
+  el.style.transform = `translate(${vtView.x}px, ${vtView.y}px) scale(${vtView.scale})`;
+  $("vtZoomPct").textContent = Math.round(vtView.scale * 100) + "%";
+}
+
+function vtFit() {
+  if (!vtHasSvg()) return;
+  const box = vtStage.getBoundingClientRect();
+  const pad = 14;
+  const k = Math.min((box.width - pad * 2) / vtView.natW, (box.height - pad * 2) / vtView.natH);
+  vtView.scale = k > 0 ? k : 1;
+  vtView.x = (box.width - vtView.natW * vtView.scale) / 2;
+  vtView.y = (box.height - vtView.natH * vtView.scale) / 2;
+  vtView.userZoom = false;
+  vtApply();
+}
+
+function vtZoomAt(cx, cy, factor) {
+  if (!vtHasSvg()) return;
+  const next = Math.min(40, Math.max(0.02, vtView.scale * factor));
+  const r = next / vtView.scale;
+  vtView.x = cx - (cx - vtView.x) * r;
+  vtView.y = cy - (cy - vtView.y) * r;
+  vtView.scale = next;
+  vtView.userZoom = true;
+  vtApply();
+}
+
+function vtZoomCenter(factor) {
+  const box = vtStage.getBoundingClientRect();
+  vtZoomAt(box.width / 2, box.height / 2, factor);
+}
+
+$("vtZoom").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  const k = b.dataset.zoom;
+  if (k === "in") vtZoomCenter(1.25);
+  else if (k === "out") vtZoomCenter(1 / 1.25);
+  else if (k === "fit") vtFit();
+  else if (k === "pct") {           // 100%：以画布中心为基准回到 1:1
+    const box = vtStage.getBoundingClientRect();
+    vtZoomAt(box.width / 2, box.height / 2, 1 / vtView.scale);
+  }
+}));
+
+vtStage.addEventListener("wheel", (e) => {
+  if (!vtHasSvg()) return;
+  e.preventDefault();
+  const box = vtStage.getBoundingClientRect();
+  const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
+  vtZoomAt(e.clientX - box.left, e.clientY - box.top, factor);
+}, { passive: false });
+
+let vtDrag = null;
+vtStage.addEventListener("mousedown", (e) => {
+  if (!vtHasSvg() || e.button !== 0) return;
+  vtDrag = { sx: e.clientX, sy: e.clientY, ox: vtView.x, oy: vtView.y };
+  vtStage.classList.add("grabbing");
+  e.preventDefault();
+});
+window.addEventListener("mousemove", (e) => {
+  if (!vtDrag) return;
+  vtView.x = vtDrag.ox + (e.clientX - vtDrag.sx);
+  vtView.y = vtDrag.oy + (e.clientY - vtDrag.sy);
+  vtView.userZoom = true;
+  vtApply();
+});
+window.addEventListener("mouseup", () => {
+  if (!vtDrag) return;
+  vtDrag = null;
+  vtStage.classList.remove("grabbing");
+});
+vtStage.addEventListener("dblclick", () => { if (vtHasSvg()) vtFit(); });
+
+// 容器尺寸变化（拖分栏、收起源码）时，只要用户没手动缩放过就重新适配
+if (window.ResizeObserver) {
+  new ResizeObserver(() => { if (vtHasSvg() && !vtView.userZoom) vtFit(); }).observe(vtStage);
+}
+
+/* ---- 单色（单一墨色）SVG 改主体色 ---- */
+function vtNormHex(c) {
+  if (!c) return null;
+  c = String(c).trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(c)) return "#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
+  if (/^#[0-9a-f]{6}$/.test(c)) return c;
+  return null;
+}
+
+function vtHexRgb(h) {
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+}
+
+function vtLum(h) {                      // 0..1 相对亮度
+  const [r, g, b] = vtHexRgb(h).map(v => v / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function vtHue(h) {                      // 0..360，灰阶返回 -1
+  const [r, g, b] = vtHexRgb(h).map(v => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < 0.06) return -1;
+  let x;
+  if (mx === r) x = ((g - b) / d) % 6;
+  else if (mx === g) x = (b - r) / d + 2;
+  else x = (r - g) / d + 4;
+  return (x * 60 + 360) % 360;
+}
+
+// 收集 SVG 里所有 fill 颜色（含 style 写法）
+function vtCollectColors(text) {
+  const out = new Map();
+  let m;
+  const reAttr = /fill\s*=\s*"([^"]+)"/gi;
+  while ((m = reAttr.exec(text)) !== null) {
+    const v = m[1].trim();
+    if (!v || v === "none" || v === "transparent" || v.startsWith("url(")) continue;
+    const h = vtNormHex(v);
+    if (h) out.set(h, (out.get(h) || 0) + 1);
+  }
+  const reStyle = /fill\s*:\s*(#[0-9a-fA-F]{3,6})/g;
+  while ((m = reStyle.exec(text)) !== null) {
+    const h = vtNormHex(m[1]);
+    if (h) out.set(h, (out.get(h) || 0) + 1);
+  }
+  return [...out.keys()];
+}
+
+// 判断是否“单一墨色”：忽略近白底，其余颜色明度接近、色相一致
+function vtAnalyzeInk(text) {
+  const all = vtCollectColors(text);
+  if (!all.length) return null;
+  const ink = all.filter(c => vtLum(c) < 0.94);      // 去掉白底/近白
+  if (!ink.length) return null;
+  if (ink.length === 1) return { colors: ink, base: ink[0] };
+  const lums = ink.map(vtLum);
+  const dL = Math.max(...lums) - Math.min(...lums);
+  const hues = ink.map(vtHue).filter(h => h >= 0);
+  let dH = 0;
+  if (hues.length > 1) {
+    const mx = Math.max(...hues), mn = Math.min(...hues);
+    dH = Math.min(mx - mn, 360 - (mx - mn));
+  }
+  if (dL <= 0.2 && dH <= 35) return { colors: ink, base: ink[0] };
+  return null;
+}
+
+function vtRecolorText(text, from, to) {
+  let out = text;
+  from.forEach(c => {
+    if (c === to) return;
+    const esc = c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out
+      .replace(new RegExp(`fill\\s*=\\s*"${esc}"`, "gi"), `fill="${to}"`)
+      .replace(new RegExp(`fill\\s*:\\s*${esc}`, "gi"), `fill:${to}`);
+  });
+  return out;
+}
+
+function vtApplyColorDom() {
+  const el = vtStage.querySelector("svg");
+  if (!el || !vtState.ink || !vtState.color) return;
+  const set = new Set(vtState.ink.colors);
+  const to = vtState.color;
+  el.querySelectorAll("[fill]").forEach(n => {
+    if (set.has((n.getAttribute("fill") || "").toLowerCase())) n.setAttribute("fill", to);
+  });
+  el.querySelectorAll("[style]").forEach(n => {
+    const st = n.getAttribute("style");
+    if (!st) return;
+    let out = st;
+    set.forEach(c => { out = out.replace(new RegExp(c, "gi"), to); });
+    if (out !== st) n.setAttribute("style", out);
+  });
+}
+
+function vtCurrentSvg() {
+  return (vtState.color && vtState.ink)
+    ? vtRecolorText(vtState.raw, vtState.ink.colors, vtState.color)
+    : vtState.raw;
+}
+
+function vtSyncColorUI() {
+  const box = $("vtColorBox");
+  const mono = !!(vtState.ink && vtState.ink.colors.length);
+  box.classList.toggle("hidden", !mono);
+  if (!mono) return;
+  const cur = vtState.color || vtState.ink.base;
+  $("vtColor").value = cur;
+  $("vtSwatches").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.c.toLowerCase() === cur));
+}
+
+function vtSetColor(c) {
+  if (!vtState.ink) return;
+  c = (c || "").toLowerCase();
+  vtState.color = (c === vtState.ink.base) ? null : c;
+  vtApplyColorDom();
+  vtSyncColorUI();
+  if (vtCodeOn) {
+    const t = vtCurrentSvg();
+    vtCode.textContent = t;
+    $("vtCodeLen").textContent = t.length;
+  }
+}
+
+$("vtColor").addEventListener("input", (e) => vtSetColor(e.target.value));
+$("vtSwatches").querySelectorAll("button").forEach(b => b.addEventListener("click", (e) => {
+  e.stopPropagation();
+  vtSetColor(b.dataset.c);
+}));
 
 /* 源码区显隐 + 拖拽分栏（VTracer） */
 function bindSplitter(sp, stagePane, codePane) {
@@ -969,6 +1249,11 @@ $("vtToggleCode").addEventListener("click", () => {
   vtCodePane.classList.toggle("hidden", !vtCodeOn);
   vtSplitter.classList.toggle("hidden", !vtCodeOn);
   $("vtToggleCode").textContent = vtCodeOn ? "收起源码" : "查看源码";
+  if (vtCodeOn && vtState.raw) {          // 打开时同步当前（可能改过色的）源码
+    const t = vtCurrentSvg();
+    vtCode.textContent = t;
+    $("vtCodeLen").textContent = t.length;
+  }
 });
 
 function vtSvgName() {
@@ -985,7 +1270,7 @@ $("vtBg").querySelectorAll("button").forEach(b => b.addEventListener("click", ()
 
 $("vtDl").addEventListener("click", () => {
   if (!vtState.raw) { toast("还没有生成结果"); return; }
-  saveSvg(vtState.raw, vtSvgName());
+  saveSvg(vtCurrentSvg(), vtSvgName());
 });
 
 /* 初始化：恢复上次的页面与折叠状态 */
