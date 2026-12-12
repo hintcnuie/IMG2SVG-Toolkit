@@ -78,14 +78,27 @@
   body.rail-off #rail{flex-basis:0;width:0;padding:10px 0;opacity:0;pointer-events:none}
   .rail-item{
     position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 2px;
-    border:1px solid transparent;border-radius:11px;background:transparent;color:var(--dim);
-    font-size:10.5px;line-height:1.25;letter-spacing:.02em;cursor:pointer;transition:.15s all;
+    border:1px solid transparent;border-radius:11px;background:transparent;
+    color:#6f7b8e;                                   /* 未选中：淡 */
+    font-size:10.5px;line-height:1.25;letter-spacing:.02em;cursor:pointer;transition:.16s all;
   }
-  .rail-item svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-  .rail-item span{font-weight:600;text-align:center;white-space:nowrap}
+  .rail-item svg{
+    width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;
+    opacity:.62;transition:.16s all;
+  }
+  .rail-item span{font-weight:500;text-align:center;white-space:nowrap;opacity:.72;transition:.16s all}
   .rail-item:hover{color:var(--txt);background:var(--panel2);border-color:var(--line)}
-  .rail-item.on{color:var(--txt);background:var(--panel2);border-color:var(--line);box-shadow:0 2px 10px rgba(0,0,0,.18)}
-  .rail-item.on::before{content:"";position:absolute;left:-9px;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+  .rail-item:hover svg,.rail-item:hover span{opacity:1}
+  .rail-item.on{
+    color:#fff;background:linear-gradient(180deg,rgba(91,156,255,.22),rgba(91,156,255,.10));
+    border-color:rgba(91,156,255,.55);box-shadow:0 2px 12px rgba(0,0,0,.22),0 0 0 1px rgba(91,156,255,.10) inset;
+  }
+  .rail-item.on svg{opacity:1;stroke-width:1.95;filter:drop-shadow(0 0 6px rgba(91,156,255,.35))}
+  .rail-item.on span{opacity:1;font-weight:700}
+  .rail-item.on::before{
+    content:"";position:absolute;left:-9px;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;
+    background:var(--accent);box-shadow:0 0 8px rgba(91,156,255,.6);
+  }
   .rail-item .dotMini{position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--ok)}
   #railToggle{
     display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;
@@ -257,7 +270,14 @@
   :root[data-theme="light"] #vtDrop{border-color:#c7d2e2;background:repeating-conic-gradient(#f3f6fb 0% 25%,#e9eff7 0% 50%) 50%/18px 18px}
   :root[data-theme="light"] #vtDrop.over{border-color:var(--accent);background:#e9f1ff}
   :root[data-theme="light"] #rail{background:rgba(255,255,255,.5)}
-  :root[data-theme="light"] .rail-item.on{box-shadow:0 2px 10px rgba(20,30,50,.08)}
+  :root[data-theme="light"] .rail-item{color:#93a0b4}
+  :root[data-theme="light"] .rail-item svg{opacity:.8}
+  :root[data-theme="light"] .rail-item span{opacity:.85}
+  :root[data-theme="light"] .rail-item.on{
+    color:#0f2b57;background:linear-gradient(180deg,#e6eefc,#dfe9fb);border-color:#b9cff1;
+    box-shadow:0 2px 10px rgba(20,30,50,.10);
+  }
+  :root[data-theme="light"] .rail-item.on svg{opacity:1;stroke-width:1.95;filter:none}
 </style>
 </head>
 <body>
