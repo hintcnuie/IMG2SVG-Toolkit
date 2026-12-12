@@ -15,6 +15,8 @@ VTracer 部分为纯 CPU 的位图→矢量追踪，不依赖 llama-server。
 import asyncio
 import base64
 import io
+import plistlib
+import subprocess
 import json
 import os
 import time
@@ -41,6 +43,39 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 
 app = FastAPI(title="IMG2SVG Toolkit")
+
+# ---------------- 版本信息（页面右下角展示，便于确认看到的是哪一版） ----------------
+
+
+def _version_info():
+    version = "1.1.0"
+    try:
+        with open(ROOT / "macapp" / "Info.plist", "rb") as fh:
+            version = plistlib.load(fh).get("CFBundleShortVersionString", version)
+    except Exception:  # noqa: BLE001
+        pass
+    build = "dev"
+    try:
+        build = time.strftime("%Y%m%d.%H%M", time.localtime((STATIC / "index.html").stat().st_mtime))
+    except Exception:  # noqa: BLE001
+        pass
+    commit = ""
+    try:
+        commit = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, timeout=3,
+        ).stdout.strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return version, build, commit
+
+
+APP_VERSION, APP_BUILD, APP_COMMIT = _version_info()
+
+
+@app.get("/api/version")
+async def version():
+    return {"version": APP_VERSION, "build": APP_BUILD, "commit": APP_COMMIT}
 
 
 def prepare_image(raw: bytes) -> bytes:
@@ -83,6 +118,7 @@ async def health():
             "llama": body,
             "url": LLAMA_URL,
             "vtracer": {"ok": VTRACER_OK, "version": VTRACER_VERSION},
+            "app": {"version": APP_VERSION, "build": APP_BUILD, "commit": APP_COMMIT},
         }
     except Exception as exc:  # noqa: BLE001
         return {
@@ -275,7 +311,15 @@ async def vtracer_convert(
 
 @app.get("/")
 async def index():
-    return FileResponse(STATIC / "index.html")
+    # no-store：否则 WKWebView 会缓存旧页面，更新后看不到新功能
+    return FileResponse(
+        STATIC / "index.html",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

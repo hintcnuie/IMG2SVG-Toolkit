@@ -190,6 +190,15 @@ curl -X POST http://127.0.0.1:8000/api/vtracer \
   -F "filter_speckle=2" | python -c "import json,sys;print(json.load(sys.stdin)['bytes'],'bytes')"
 ```
 
+### 版本徽标
+
+页面右下角有一枚浅色小徽标，形如 `v1.1.0 · 20261212.2159 · b8915cb`：版本号 · 页面构建时间 · 提交号。
+看不到新功能时先看它——如果构建时间还是旧的，说明只是页面被缓存了，按 `⌘R`（菜单「重新加载页面」）即可。
+后端接口 `GET /api/version` 返回同样的信息。
+
+> `/` 已带 `Cache-Control: no-store`，外壳里的 `⌘R` 用 `reloadIgnoringLocalAndRemoteCacheData`，
+> 两道保险都是为了修「改了前端但 WKWebView 一直显示旧页面」这个坑。
+
 ## 使用方法
 
 1. 打开 http://127.0.0.1:8000 ，右上角出现绿点「推理服务就绪」即可用；

@@ -167,6 +167,14 @@
   .spin{width:12px;height:12px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;display:none}
   .spin.on{display:inline-block}
   @keyframes sp{to{transform:rotate(360deg)}}
+  /* 右下角版本徽标：确认看到的是哪一版 */
+  #verBadge{
+    position:fixed;right:12px;bottom:10px;z-index:60;font-size:11px;line-height:1.4;
+    letter-spacing:.02em;color:rgba(150,160,178,.72);background:rgba(10,12,18,.34);
+    border:1px solid rgba(120,130,150,.18);border-radius:999px;padding:3px 9px;
+    backdrop-filter:blur(6px);user-select:text;cursor:default;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  :root[data-theme="light"] #verBadge{color:rgba(95,106,123,.78);background:rgba(255,255,255,.62);border-color:rgba(150,160,180,.28)}
   /* 轻提示 */
   #toast{
     position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);z-index:99;
@@ -408,6 +416,8 @@
 </div>
 </main>
 </div>
+
+<div id="verBadge" title="页面版本">v…</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -719,6 +729,18 @@ $("dl").addEventListener("click", () => {
   if (!svg) { toast("还没有完整的 SVG"); return; }
   saveSvg(svg);
 });
+
+/* ---------- 右下角版本徽标 ---------- */
+(async () => {
+  try {
+    const r = await fetch("/api/version", { cache: "no-store" });
+    const j = await r.json();
+    $("verBadge").textContent = `v${j.version} · ${j.build}` + (j.commit ? ` · ${j.commit}` : "");
+    $("verBadge").title = `页面版本 v${j.version}，构建 ${j.build}${j.commit ? "，提交 " + j.commit : ""}`;
+  } catch (e) {
+    $("verBadge").textContent = "v1.1.0 · 离线";
+  }
+})();
 
 /* ---------- 左侧控制栏 / 两个页面 ---------- */
 const PAGE_META = {

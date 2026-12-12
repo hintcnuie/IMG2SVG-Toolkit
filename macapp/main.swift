@@ -182,6 +182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusLine = NSMenuItem(title: "后端：启动中…", action: nil, keyEquivalent: "")
         statusLine.isEnabled = false
         menu.addItem(statusLine)
+        let vShort = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let vBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        let verLine = NSMenuItem(title: "版本 v\(vShort)（构建 \(vBuild)）", action: nil, keyEquivalent: "")
+        verLine.isEnabled = false
+        menu.addItem(verLine)
         menu.addItem(.separator())
         quitItem = menu.addItem(withTitle: "退出（卸载模型）", action: #selector(quitAction), keyEquivalent: "q")
         quitItem.target = self
@@ -241,7 +246,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func reloadPage() {
-        webView?.load(URLRequest(url: pageURL))
+        // 绕过缓存：WKWebView 的默认策略会把旧 index.html 一直留在内存/磁盘缓存里
+        let req = URLRequest(url: pageURL, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 15)
+        webView?.load(req)
     }
 
     // MARK: - 后端
@@ -438,7 +445,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func loadPage() {
         if window == nil { buildWindow() }
-        webView?.load(URLRequest(url: pageURL))
+        let req = URLRequest(url: pageURL, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 15)
+        webView?.load(req)
     }
 
     private func stopBackend() {
